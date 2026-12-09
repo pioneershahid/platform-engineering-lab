@@ -1,0 +1,18 @@
+#cloud-config
+hostname: ${hostname}
+manage_etc_hosts: true
+package_update: true
+packages:
+  - curl
+  - qemu-guest-agent
+users:
+  - default
+  - name: ${ssh_username}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${jsonencode(ssh_public_key)}
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent]
+  - [sh, -c, "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_URL=${k3s_server_url} K3S_TOKEN='${k3s_token}' sh -"]

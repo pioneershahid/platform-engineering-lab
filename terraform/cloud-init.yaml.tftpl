@@ -1,0 +1,23 @@
+#cloud-config
+hostname: ${hostname}
+manage_etc_hosts: true
+package_update: true
+packages:
+  - curl
+  - qemu-guest-agent
+users:
+  - default
+  - name: ${ssh_username}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${jsonencode(ssh_public_key)}
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent]
+  - [sh, -c, "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_TOKEN='${k3s_token}' sh -"]
+  - [sh, -c, "until kubectl get nodes >/dev/null 2>&1; do sleep 5; done"]
+  - [sh, -c, "kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -"]
+  - [sh, -c, "kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/${argocd_version}/manifests/install.yaml"]
+  - [sh, -c, "for i in $(seq 1 120); do kubectl get crd applications.argoproj.io >/dev/null 2>&1 && break; sleep 5; done; kubectl get crd applications.argoproj.io >/dev/null"]
+  - [sh, -c, "kubectl apply -f https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab/${gitops_revision}/gitops/argocd/root-application.yaml"]

@@ -1,0 +1,15 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform/terraform.tfvars.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+crash.log
+crash.*.log
+*.backup
+kubeconfig
+k3s.yaml

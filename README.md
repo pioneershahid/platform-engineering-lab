@@ -1,0 +1,166 @@
+# Proxmox Internal Developer Platform
+
+Terraform provisions a small K3s management cluster on Proxmox. Cloud-init bootstraps Argo CD, which reconciles the platform components and workloads from this public GitHub repository. The goal is to build a self-service platform, not to operate a highly available Kubernetes control plane.
+
+Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneershahid/platform-engineering-lab)
+
+## Target lab
+
+| Resource | Configuration |
+| --- | --- |
+| Proxmox node | `VFIEVOX3` at `192.168.1.35` |
+| K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 8 GiB RAM, 60 GiB disk |
+| K3s agent | VM `901`, `platform-worker-1`, Ubuntu 24.04, 2 vCPU, 2 GiB RAM, 30 GiB disk |
+| VM network | `vmbr0`, DHCP by default |
+| Floci | `192.168.1.33:4566` |
+
+Terraform creates both nodes; the agent joins the server using a generated K3s token. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
+
+At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB available memory, with about 249 GiB free on `local-lvm`. The two VMs allocate 10 GiB RAM and 90 GiB disk combined, leaving little host memory headroom for existing VMs and Proxmox itself. Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
+
+## What's managed
+
+- **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server and agent VMs.
+- **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
+- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and the Backstage Helm chart.
+
+Backstage currently uses the upstream vanilla demo image, pinned to `v1.57.4`, and basic chart configuration; this is not a customized production Backstage instance or completed Golden Path. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
+
+## Repository layout
+
+```text
+gitops/
+  argocd/                     bootstrap root and child Applications
+  applications/               nginx and Vault-secret consumer workloads
+  crossplane/                 AWS provider and Floci ProviderConfig
+  vault/                      SecretStore and ExternalSecret
+platform-apis/
+  xbucket/                    XRD, Floci Composition, demo claim
+terraform/                    Proxmox VMs and K3s bootstrap
+```
+
+## Provisioning
+
+The Terraform Proxmox provider uses username/password environment variables and the Windows OpenSSH agent for snippet uploads. No API token is required. Set credentials in a PowerShell session without putting the password in Terraform variables, command history, or Git:
+
+```powershell
+$env:PROXMOX_VE_ENDPOINT = "https://192.168.1.35:8006/"
+$env:PROXMOX_VE_INSECURE = "true"
+$credential = Get-Credential -UserName "root@pam"
+$env:PROXMOX_VE_USERNAME = $credential.UserName
+$env:PROXMOX_VE_PASSWORD = $credential.GetNetworkCredential().Password
+```
+
+The provider's SSH upload uses the agent. In an elevated PowerShell if needed:
+
+```powershell
+Set-Service -Name ssh-agent -StartupType Manual
+Start-Service ssh-agent
+ssh-add $env:USERPROFILE\.ssh\id_ed25519
+ssh-add -l
+```
+
+Terraform defaults to the workstation's `~/.ssh/id_ed25519.pub`; use a public key only when its matching private key is available on this workstation. Never place private keys in the repository.
+
+### Cloud-init snippet storage fix
+
+The original error,
+`failed to read file from "local:snippets/platform-control-plane-cloud-init.yaml"`,
+occurred because Proxmox's `local` storage does not have the Snippets content type enabled. A file on disk under `/var/lib/vz/snippets` is not visible to Proxmox's storage API unless that content type is enabled. Terraform now uploads snippets to `mypool-backup`, which is configured to support Snippets. The local PowerShell `Test-Path` check only checks the workstation; Terraform renders the `.tftpl` files and uploads them to Proxmox.
+
+If that storage name changes, choose a directory-backed storage with Snippets enabled and set `snippet_storage` accordingly. The Ubuntu image remains on `local` as `import` content; VM disks use `local-lvm`.
+
+Before provisioning, verify VM IDs `900` and `901` are free and the host has adequate resources. Then ensure the GitHub `main` branch contains this repository before applying—the cloud-init bootstrap installs Argo CD and points it at that branch.
+
+```powershell
+Copy-Item .\terraform\terraform.tfvars.example .\terraform\terraform.tfvars
+Set-Location .\terraform
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan
+```
+
+Review the plan for the Ubuntu image (already in state from the earlier attempt), two snippets, and two new VMs, with no unrelated replacements or destruction; then:
+
+```powershell
+terraform apply
+```
+
+Cloud-init installs K3s on the server, installs Argo CD, applies the root Application, and joins the agent to the same cluster. Terraform generates the K3s join token; it is stored in Terraform state and the Proxmox cloud-init snippets. Protect both. Do not commit state or snippet contents.
+
+Verify the nodes from the server:
+
+```powershell
+ssh ubuntu@<platform-server-ip>
+sudo kubectl get nodes -o wide
+sudo kubectl get applications -n argocd
+```
+
+Both `platform-control-plane` and `platform-worker-1` should become `Ready`. DHCP is used by default; reserve leases if stable addresses are needed. The server IP can be read from `terraform output platform_vm_ipv4_address`. Keep the K3s kubeconfig private if copying it off the VM.
+
+## GitOps checks
+
+Argo CD automatically reconciles the root and child Applications from `main`. Verify:
+
+```powershell
+kubectl get applications -n argocd
+kubectl get pods -A
+kubectl port-forward service/nginx 8080:80 -n default
+```
+
+The nginx exporter and ServiceMonitor expose request metrics to Prometheus. For example, port-forward Grafana with `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80` and inspect the Prometheus data sources. ServiceMonitor resources may remain pending until kube-prometheus-stack installs its CRDs; Argo CD will retry reconciliation.
+
+## One-time Floci credentials
+
+The Crossplane ProviderConfig targets `http://192.168.1.33:4566`. Its Kubernetes Secret is intentionally not stored in Git. After Crossplane creates the `crossplane-system` namespace, create the emulator-only credentials Secret from a temporary local file in PowerShell:
+
+```powershell
+$credentialsPath = Join-Path $env:TEMP "floci-credentials.ini"
+@"
+[default]
+aws_access_key_id = test
+aws_secret_access_key = test
+"@ | Set-Content -Encoding ascii -Path $credentialsPath
+kubectl create secret generic floci-credentials -n crossplane-system `
+  --from-file=credentials=$credentialsPath --dry-run=client -o yaml |
+  kubectl apply -f -
+Remove-Item $credentialsPath
+```
+
+These are Floci-only dummy values. Do not use them with AWS. Once the AWS provider and `ProviderConfig/floci` are ready, Argo CD applies `platform-apis/xbucket/demo-bucket.yaml`; verify the claim and bucket in Crossplane and Floci. Workstation `AWS_*` environment variables do not configure the in-cluster provider.
+
+## One-time Vault/ESO demo
+
+Vault runs in insecure, ephemeral development mode with the default `root` token. After Vault and ESO are ready, seed the demo value and create the local Kubernetes token Secret (never commit either Secret):
+
+```powershell
+kubectl exec -n vault vault-0 -- vault kv put secret/demo message="hello from Vault"
+kubectl create secret generic vault-token -n default --from-literal=token=root
+```
+
+ESO reads the value into `Secret/demo-secret`; the `vault-secret-consumer` Deployment consumes it as `PLATFORM_MESSAGE`. Verify with:
+
+```powershell
+kubectl get secret demo-secret -n default
+kubectl get pods -n default -l app=vault-secret-consumer
+```
+
+This is only a smoke test. Replace dev-mode Vault, static token auth, and ephemeral storage before handling any real secrets.
+
+## Build order and next platform work
+
+The repository now describes the K3s server/agent, Argo CD, nginx metrics, monitoring, Vault/ESO, Crossplane/Floci, the first `XBucket`, and a basic Backstage chart deployment. Provisioning and runtime health still need to be verified on the Proxmox cluster. Next:
+
+1. Verify node readiness and each Argo CD Application before layering on more services.
+2. Verify Floci bucket provisioning through `XBucket`; keep provider-specific details out of the developer API.
+3. Replace Vault dev settings with an appropriate persistent/authenticated setup before real usage.
+4. Build `XApplication`, `XEnvironment`, and later `XDatabase` only after validating their target backends. Do not claim Floci supports RDS unless its required APIs have been confirmed.
+5. Customize Backstage with catalog sources and a Golden Path template that creates a repository, Dockerfile, CI workflow, Argo CD config, and catalog entry.
+
+## Security and lifecycle
+
+- Never commit Proxmox passwords, private keys, kubeconfigs, Terraform state, generated K3s tokens, Floci credentials, or rendered Kubernetes Secrets.
+- Terraform state and cloud-init snippets contain the K3s join token; restrict access and store state securely.
+- Use a read-only GitHub credential if the repository becomes private; never commit tokens or keys.
+- Review `terraform destroy` plans carefully; it removes Terraform-managed resources.

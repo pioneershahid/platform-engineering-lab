@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-secret-consumer
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault-secret-consumer
+  template:
+    metadata:
+      labels:
+        app: vault-secret-consumer
+    spec:
+      containers:
+        - name: consumer
+          image: busybox:1.37.0
+          command:
+            - sh
+            - -c
+            - test -n "$PLATFORM_MESSAGE" && while true; do sleep 3600; done
+          env:
+            - name: PLATFORM_MESSAGE
+              valueFrom:
+                secretKeyRef:
+                  name: demo-secret
+                  key: message
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi

@@ -1,0 +1,16 @@
+apiVersion: aws.crossplane.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: floci
+spec:
+  endpoint:
+    hostnameImmutable: true
+    url:
+      type: Static
+      static: http://192.168.1.33:4566
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: floci-credentials
+      key: credentials

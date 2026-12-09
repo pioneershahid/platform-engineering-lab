@@ -111,7 +111,7 @@ kubectl port-forward service/nginx 8080:80 -n default
 
 The nginx exporter and ServiceMonitor expose request metrics to Prometheus. For example, port-forward Grafana with `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80` and inspect the Prometheus data sources. ServiceMonitor resources may remain pending until kube-prometheus-stack installs its CRDs; Argo CD will retry reconciliation.
 
-Argo CD uses server-side apply for the large Prometheus and External Secrets CRDs to avoid Kubernetes' client-side `last-applied` annotation size limit.
+The External Secrets chart marks its CRDs for server-side apply. Monitoring uses replace only for out-of-sync resources, avoiding Kubernetes' 262144-byte client-side `last-applied` annotation limit on Prometheus Operator CRDs while minimizing replacement of already-synced chart resources. Both Applications retry transient sync failures.
 
 ## One-time Floci credentials
 
@@ -152,7 +152,7 @@ This is only a smoke test. Replace dev-mode Vault, static token auth, and epheme
 
 ## Build order and next platform work
 
-The repository now describes the K3s server/agent, Argo CD, nginx metrics, monitoring, Vault/ESO, Crossplane/Floci, the first `XBucket`, and a basic Backstage chart deployment. Provisioning and runtime health still need to be verified on the Proxmox cluster. Next:
+The K3s server and agent are provisioned and Ready. Backstage, Crossplane, its AWS provider, Vault, nginx, and the XBucket API are reconciled. Monitoring, ESO, Vault secret synchronization, and Floci bucket readiness still require live verification after Argo CD applies the latest fixes. Next:
 
 1. Verify node readiness and each Argo CD Application before layering on more services.
 2. Verify Floci bucket provisioning through `XBucket`; keep provider-specific details out of the developer API.

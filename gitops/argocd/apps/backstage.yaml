@@ -134,10 +134,13 @@ spec:
               name: backstage-kubernetes-read
             rules:
               - apiGroups: [""]
-                resources: [configmaps, events, namespaces, persistentvolumeclaims, pods, services]
+                resources: [configmaps, events, limitranges, namespaces, persistentvolumeclaims, pods, resourcequotas, services]
                 verbs: [get, list, watch]
               - apiGroups: [apps]
                 resources: [daemonsets, deployments, replicasets, statefulsets]
+                verbs: [get, list, watch]
+              - apiGroups: [autoscaling]
+                resources: [horizontalpodautoscalers]
                 verbs: [get, list, watch]
               - apiGroups: [batch]
                 resources: [cronjobs, jobs]

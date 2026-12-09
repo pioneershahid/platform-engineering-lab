@@ -158,7 +158,7 @@ For this Backstage route, the HTML returned `200`, but the browser console repor
 
 ## Backstage catalog, Kubernetes integration, and Golden Path
 
-The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. Its catalog statically registers the platform team and Backstage component from `backstage/catalog-info.yaml`, plus the `Create an API service` template. The component and generated workloads use `backstage.io/kubernetes-id`; the Kubernetes plugin queries the in-cluster API using a dedicated `backstage` ServiceAccount and a read-only ClusterRole. The role deliberately does not grant access to Kubernetes Secrets or allow writes. The plugin skips metrics lookup because the lab does not configure the Kubernetes metrics API for Backstage.
+The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. Its catalog statically registers the platform team and Backstage component from `backstage/catalog-info.yaml`, plus the `Create an API service` template. The component and generated workloads use `backstage.io/kubernetes-id`; the Kubernetes plugin queries the in-cluster API using a dedicated `backstage` ServiceAccount and a read-only ClusterRole. It can read workload, event, quota, limit-range, and HPA metadata, but cannot read Kubernetes Secrets or write resources. The plugin skips metrics lookup because the lab does not configure the Kubernetes metrics API for Backstage.
 
 Backstage now uses PostgreSQL instead of the image's ephemeral default database. Before applying the GitOps change on a fresh install, create the database credentials Secret in the `backstage` namespace; the password is generated on the K3s server and is not stored in Git:
 

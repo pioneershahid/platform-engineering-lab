@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ values.name }}
+  labels:
+    app.kubernetes.io/name: {{ values.name }}
+    backstage.io/kubernetes-id: {{ values.name }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ values.name }}.platform.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ values.name }}
+                port:
+                  name: http

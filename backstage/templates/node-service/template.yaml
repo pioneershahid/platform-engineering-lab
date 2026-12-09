@@ -1,0 +1,88 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: node-service
+  title: Create an API service
+  description: Create a GitHub repository with a container build, Kubernetes manifests, catalog metadata, and an Argo CD application.
+  tags:
+    - recommended
+    - nodejs
+spec:
+  owner: group:platform-team
+  type: service
+  parameters:
+    - title: Service details
+      required:
+        - name
+        - description
+      properties:
+        name:
+          title: Repository and component name
+          type: string
+          pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          description: Lowercase DNS-compatible name; used for the repository, component, and Kubernetes namespace.
+        description:
+          title: Description
+          type: string
+          description: Short description shown in the software catalog.
+        githubOwner:
+          title: GitHub owner
+          type: string
+          default: pioneershahid
+          pattern: "^[A-Za-z0-9-]+$"
+    - title: Ownership
+      required:
+        - owner
+      properties:
+        owner:
+          title: Owner
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            allowedKinds:
+              - Group
+  steps:
+    - id: template
+      name: Generate service files
+      action: fetch:template
+      input:
+        url: ./skeleton
+        copyWithoutRender:
+          - .github/workflows/build-publish.yaml
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          githubOwner: ${{ parameters.githubOwner }}
+          owner: ${{ parameters.owner }}
+    - id: publish
+      name: Publish GitHub repository
+      action: publish:github
+      input:
+        allowedHosts:
+          - github.com
+        description: ${{ parameters.description }}
+        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.name }}
+        defaultBranch: main
+        repoVisibility: public
+    - id: dispatch
+      name: Build and publish the initial container image
+      action: github:actions:dispatch
+      input:
+        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.name }}
+        workflowId: build-publish.yaml
+        branchOrTagName: main
+    - id: register
+      name: Register service in the catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+  output:
+    links:
+      - title: GitHub repository
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Register the Argo CD application
+        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.name }}/blob/main/argocd/application.yaml
+      - title: Open in Backstage catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

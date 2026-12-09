@@ -24,7 +24,7 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
 - **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and the Backstage Helm chart. The XBucket definition and demo claim sync separately so Kubernetes can register the API before the claim is applied.
 
-Backstage currently uses the upstream vanilla demo image with the chart's default `latest` tag and basic chart configuration; this is not a customized production Backstage instance or completed Golden Path. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
+Backstage is pinned to the running upstream image digest, uses PostgreSQL on a persistent local-path volume, has a read-only Kubernetes integration, and loads the platform catalog and API-service template from `backstage/`. Its upstream vanilla image is still a demo image, not a customized production Backstage build. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
 
 ## Repository layout
 
@@ -34,6 +34,9 @@ gitops/
   applications/               nginx and Vault-secret consumer workloads
   crossplane/                 AWS provider and Floci ProviderConfig
   vault/                      SecretStore and ExternalSecret
+backstage/
+  catalog-info.yaml           platform owner group and Backstage catalog entity
+  templates/node-service/     API service Golden Path and generated skeleton
 platform-apis/
   xbucket/                    XRD, Floci Composition, demo claim
 terraform/                    Proxmox VMs and K3s bootstrap
@@ -152,6 +155,41 @@ sudo kubectl rollout status deployment/argocd-applicationset-controller -n argoc
 ```
 
 For this Backstage route, the HTML returned `200`, but the browser console reported `ERR_CERT_AUTHORITY_INVALID` for every JavaScript and CSS asset. The response's `Content-Security-Policy` contained `upgrade-insecure-requests`, which made the browser request those assets over HTTPS even though this LAN route is HTTP. The Backstage chart now sets its public URLs and required app identity values, disables only that CSP directive, and enables the development guest provider; the remaining CSP directives stay enabled. The root route redirects to `/catalog`, since that is the app's working landing page. For a production deployment, use HTTPS with a trusted certificate and a real identity provider instead of these development-only settings.
+
+## Backstage catalog, Kubernetes integration, and Golden Path
+
+The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. Its catalog statically registers the platform team and Backstage component from `backstage/catalog-info.yaml`, plus the `Create an API service` template. The component and generated workloads use `backstage.io/kubernetes-id`; the Kubernetes plugin queries the in-cluster API using a dedicated `backstage` ServiceAccount and a read-only ClusterRole. The role deliberately does not grant access to Kubernetes Secrets or allow writes. The plugin skips metrics lookup because the lab does not configure the Kubernetes metrics API for Backstage.
+
+Backstage now uses PostgreSQL instead of the image's ephemeral default database. Before applying the GitOps change on a fresh install, create the database credentials Secret in the `backstage` namespace; the password is generated on the K3s server and is not stored in Git:
+
+```shell
+sudo kubectl create namespace backstage --dry-run=client -o yaml | sudo kubectl apply -f -
+DB_PASSWORD=$(openssl rand -base64 32)
+sudo kubectl create secret generic backstage-postgresql -n backstage \
+  --from-literal=admin-password="$DB_PASSWORD" \
+  --from-literal=user-password="$DB_PASSWORD" \
+  --dry-run=client -o yaml | sudo kubectl apply -f -
+unset DB_PASSWORD
+```
+
+The PostgreSQL chart stores data in a 5 GiB `local-path` PVC on `platform-control-plane`. This survives container and pod replacement, but it is node-local: it does not protect data from losing/recreating that VM. Back up the database before treating the catalog as important, and migrate to replicated/remote storage before production use.
+
+The template creates a public GitHub repository, runs a GitHub Actions workflow to build and publish an immutable image, registers the component in Backstage, and generates Kubernetes manifests plus an Argo CD `Application`. GitHub publishing requires a personal GitHub credential with permission to create repositories and dispatch workflows. Do not add the credential to Git. In a private SSH session on the K3s server, create the Secret and restart Backstage to load it:
+
+```shell
+read -s GITHUB_TOKEN
+printf '\n'
+sudo kubectl create secret generic backstage-github -n backstage \
+  --from-literal=token="$GITHUB_TOKEN" \
+  --dry-run=client -o yaml | sudo kubectl apply -f -
+unset GITHUB_TOKEN
+sudo kubectl rollout restart deployment/backstage -n backstage
+sudo kubectl rollout status deployment/backstage -n backstage
+```
+
+After generating a service, apply its `argocd/application.yaml` once to register the new repository with Argo CD. Argo CD then manages the workload from that repository's `k8s/` directory. Make the generated GHCR package public after its first successful workflow run so K3s can pull it without registry credentials. The app hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS or hosts-file entry pointing to the Traefik address.
+
+Backstage still uses guest sign-in and the upstream vanilla frontend. Guest access is not authentication; keep the service on a trusted LAN. The previously observed notification frontend API error is an upstream vanilla-image limitation and cannot be fixed by Helm configuration alone; removing it requires a customized Backstage frontend image. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
 
 ## One-time Floci credentials
 

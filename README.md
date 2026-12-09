@@ -9,14 +9,14 @@ Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneers
 | Resource | Configuration |
 | --- | --- |
 | Proxmox node | `VFIEVOX3` at `192.168.1.35` |
-| K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 8 GiB RAM, 60 GiB disk |
+| K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 10 GiB RAM, 60 GiB disk |
 | K3s agent | VM `901`, `platform-worker-1`, Ubuntu 24.04, 2 vCPU, 2 GiB RAM, 30 GiB disk |
 | VM network | `vmbr0`, DHCP by default |
 | Floci | `192.168.1.33:4566` |
 
 Terraform creates both nodes; the agent joins the server using a generated K3s token. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
 
-At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB available memory, with about 249 GiB free on `local-lvm`. The two VMs allocate 10 GiB RAM and 90 GiB disk combined, leaving little host memory headroom for existing VMs and Proxmox itself. Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
+At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB available memory, with about 249 GiB free on `local-lvm`. The two VMs allocate 12 GiB RAM and 90 GiB disk combined, leaving little host memory headroom for existing VMs and Proxmox itself. Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
 
 ## What's managed
 
@@ -109,7 +109,7 @@ kubectl get pods -A
 kubectl port-forward service/nginx 8080:80 -n default
 ```
 
-The nginx exporter and ServiceMonitor expose request metrics to Prometheus. For example, port-forward Grafana with `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80` and inspect the Prometheus data sources. ServiceMonitor resources may remain pending until kube-prometheus-stack installs its CRDs; Argo CD will retry reconciliation.
+The nginx exporter and ServiceMonitor expose request metrics to Prometheus. The current check confirms the `nginx` target is `up` and the `nginx_up` query returns `1`. For example, port-forward Grafana with `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80` and inspect the Prometheus data sources.
 
 The External Secrets chart marks its CRDs for server-side apply. Monitoring uses replace only for out-of-sync resources, avoiding Kubernetes' 262144-byte client-side `last-applied` annotation limit on Prometheus Operator CRDs while minimizing replacement of already-synced chart resources. Both Applications retry transient sync failures.
 
@@ -152,13 +152,11 @@ This is only a smoke test. Replace dev-mode Vault, static token auth, and epheme
 
 ## Build order and next platform work
 
-The K3s server and agent are provisioned and Ready. Backstage, Crossplane, its AWS provider, Vault, nginx, and the XBucket API are reconciled. Monitoring, ESO, Vault secret synchronization, and Floci bucket readiness still require live verification after Argo CD applies the latest fixes. Next:
+The K3s server (`192.168.1.89`) and worker (`192.168.1.77`) are Ready. All Argo CD Applications are Synced and Healthy, including Backstage, monitoring, OpenTelemetry, Vault/ESO, and Crossplane. The Vault demo secret is synchronized into Kubernetes and consumed by its test pod; the `XBucket` claim created a Ready S3 bucket in Floci. These are development smoke tests, not production configurations.
 
-1. Verify node readiness and each Argo CD Application before layering on more services.
-2. Verify Floci bucket provisioning through `XBucket`; keep provider-specific details out of the developer API.
-3. Replace Vault dev settings with an appropriate persistent/authenticated setup before real usage.
-4. Build `XApplication`, `XEnvironment`, and later `XDatabase` only after validating their target backends. Do not claim Floci supports RDS unless its required APIs have been confirmed.
-5. Customize Backstage with catalog sources and a Golden Path template that creates a repository, Dockerfile, CI workflow, Argo CD config, and catalog entry.
+1. Replace Vault dev settings with an appropriate persistent/authenticated setup before real usage.
+2. Build `XApplication` and `XEnvironment`, then consider `XDatabase` only after validating its target backend. Do not claim Floci supports RDS unless its required APIs have been confirmed.
+3. Customize Backstage with catalog sources and a Golden Path template that creates a repository, Dockerfile, CI workflow, Argo CD config, and catalog entry.
 
 ## Security and lifecycle
 

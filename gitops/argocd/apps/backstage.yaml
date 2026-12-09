@@ -40,6 +40,10 @@ spec:
               baseUrl: http://backstage.platform.home.arpa
               csp:
                 upgrade-insecure-requests: false
+              reading:
+                allow:
+                  - host: github.com
+                  - host: raw.githubusercontent.com
               database:
                 client: pg
                 connection:

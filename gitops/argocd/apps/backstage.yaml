@@ -16,7 +16,10 @@ spec:
           replicas: 1
           appConfig:
             app:
+              title: Platform Engineering Lab
               baseUrl: http://backstage.platform.home.arpa
+            organization:
+              name: Platform Engineering Lab
             backend:
               baseUrl: http://backstage.platform.home.arpa
               csp:

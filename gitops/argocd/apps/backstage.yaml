@@ -15,7 +15,7 @@ spec:
         backstage:
           replicas: 1
           image:
-            tag: ""
+            tag: latest
             digest: sha256:68f2025a3f2774e04d58a65a948ccd04a93ddab7b7977be850e9df6d3beae6e3
           appConfig:
             app:

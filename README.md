@@ -130,6 +130,20 @@ If router DNS records are unavailable, add those hostnames to the Windows hosts 
 
 These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
 
+### Step-by-step troubleshooting
+
+Use this order so each check narrows down a different layer. Run the `kubectl` commands on the K3s server (for example, after SSHing to `ubuntu@<platform-server-ip>`).
+
+1. **Check name resolution.** On Windows, run `Resolve-DnsName backstage.platform.home.arpa`. If it does not resolve, add the host entry from the section above or configure router DNS. To test the route without changing DNS, use `curl.exe --resolve backstage.platform.home.arpa:80:192.168.1.89 http://backstage.platform.home.arpa/`.
+2. **Check the HTTP response and route.** `curl.exe -I http://backstage.platform.home.arpa/` should return a response. On the K3s server, run `sudo kubectl get ingress -A` and confirm the Backstage ingress uses class `traefik` and the expected host.
+3. **Check the service has ready endpoints.** Run `sudo kubectl get svc backstage -n backstage` and `sudo kubectl get endpointslice -n backstage -l kubernetes.io/service-name=backstage`. An empty EndpointSlice usually means the Service selector has no ready matching pods.
+4. **Check the pod and application logs.** Run `sudo kubectl get pods -n backstage -o wide` and `sudo kubectl logs -n backstage deployment/backstage --tail=100`. If a pod is not Ready, inspect it with `sudo kubectl describe pod -n backstage <pod-name>`.
+5. **Check the browser's actual assets.** Open Developer Tools, select **Network** and **Console**, then reload. A `200` for `/` only confirms that the HTML arrived; JavaScript and CSS must also load successfully. Inspect failed requests and their exact browser errors.
+6. **Compare GitOps desired state with cluster state.** Run `sudo kubectl get applications -n argocd` and `sudo kubectl describe application backstage -n argocd`. Resolve sync or health errors in Git first; avoid making an untracked live edit that Argo CD will overwrite.
+7. **Verify after a fix.** Wait for the Argo CD Application to become `Synced` and `Healthy`, hard-refresh the browser, and confirm the scripts and styles in Developer Tools load from the expected HTTP origin.
+
+For this Backstage route, the HTML returned `200`, but the browser console reported `ERR_CERT_AUTHORITY_INVALID` for every JavaScript and CSS asset. The response's `Content-Security-Policy` contained `upgrade-insecure-requests`, which made the browser request those assets over HTTPS even though this LAN route is HTTP. The Backstage chart now sets its public URLs to the LAN HTTP hostname and disables only that CSP directive; the remaining CSP directives stay enabled. For a production deployment, use HTTPS with a trusted certificate instead of this development-only setting.
+
 ## One-time Floci credentials
 
 The Crossplane ProviderConfig targets `http://192.168.1.33:4566`. Its Kubernetes Secret is intentionally not stored in Git. After Crossplane creates the `crossplane-system` namespace, create the emulator-only credentials Secret from a temporary local file in PowerShell:

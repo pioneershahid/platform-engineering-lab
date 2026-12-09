@@ -14,6 +14,13 @@ spec:
       values: |
         backstage:
           replicas: 1
+          appConfig:
+            app:
+              baseUrl: http://backstage.platform.home.arpa
+            backend:
+              baseUrl: http://backstage.platform.home.arpa
+              csp:
+                upgrade-insecure-requests: false
           resources:
             requests:
               cpu: 100m

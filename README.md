@@ -189,7 +189,13 @@ sudo kubectl rollout status deployment/backstage -n backstage
 
 After generating a service, apply its `argocd/application.yaml` once to register the new repository with Argo CD. Argo CD then manages the workload from that repository's `k8s/` directory. Make the generated GHCR package public after its first successful workflow run so K3s can pull it without registry credentials. The app hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS or hosts-file entry pointing to the Traefik address.
 
-Backstage still uses guest sign-in and the upstream vanilla frontend. Guest access is not authentication; keep the service on a trusted LAN. The previously observed notification frontend API error is an upstream vanilla-image limitation and cannot be fixed by Helm configuration alone; removing it requires a customized Backstage frontend image. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
+Backstage still uses guest sign-in and the currently deployed upstream frontend. Guest access is not authentication; keep the service on a trusted LAN. The custom frontend source now registers the Scaffolder, Kubernetes, and Notifications plugins, but the live deployment will not include them until the custom image is published and selected in GitOps. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
+
+### Custom Backstage frontend image
+
+The customized Backstage app lives in `backstage/app`. Its GitHub Actions workflow runs the type check and backend build, then publishes `ghcr.io/pioneershahid/platform-engineering-lab-backstage` with a commit-specific `sha-<commit>` tag and a `latest` tag. The workflow builds an image; it does not deploy it. After a successful build, make the GHCR package public or configure Kubernetes image-pull credentials before changing the Backstage chart image in `gitops/argocd/apps/backstage.yaml`. The chart remains on the pinned upstream digest until that access is verified.
+
+The custom backend reads its public URLs and PostgreSQL connection from chart-provided environment variables. Its production config intentionally does not define catalog locations, so it preserves the platform catalog and template configured in the Helm values. The Golden Path's GitHub publish step still requires the optional `backstage-github` Secret described above; without that credential, the template can be viewed but cannot publish a new repository.
 
 ## One-time Floci credentials
 

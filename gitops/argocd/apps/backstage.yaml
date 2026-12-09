@@ -69,6 +69,16 @@ spec:
                       skipTLSVerify: false
                       skipMetricsLookup: true
           extraEnvVars:
+            - name: BACKSTAGE_APP_BASE_URL
+              value: http://backstage.platform.home.arpa
+            - name: BACKSTAGE_BACKEND_BASE_URL
+              value: http://backstage.platform.home.arpa
+            - name: POSTGRES_HOST
+              value: backstage-postgresql
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              value: backstage
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:

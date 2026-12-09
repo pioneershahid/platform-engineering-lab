@@ -2,6 +2,9 @@ apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xbuckets.platform.io
+  annotations:
+    terasky.backstage.io/target-path: platform-apis/xbucket/claim
+    terasky.backstage.io/create-kustomization-file: "true"
 spec:
   scope: Cluster
   group: platform.io

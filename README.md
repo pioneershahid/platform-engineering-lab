@@ -9,7 +9,7 @@ Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneers
 | Resource | Configuration |
 | --- | --- |
 | Proxmox node | `VFIEVOX3` at `192.168.1.35` |
-| K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 10 GiB RAM, 60 GiB disk |
+| K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 12 GiB RAM, 60 GiB disk |
 | K3s agent | VM `901`, `platform-worker-1`, Ubuntu 24.04, 2 vCPU, 2 GiB RAM, 30 GiB disk |
 | VM network | `vmbr0`, DHCP by default |
 | Floci | `192.168.1.33:4566` |
@@ -22,9 +22,9 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 
 - **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server and agent VMs.
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
-- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and the Backstage Helm chart. The XBucket definition and demo claim sync separately so Kubernetes can register the API before the claim is applied.
+- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
-Backstage is pinned to the running upstream image digest, uses PostgreSQL on a persistent local-path volume, has a read-only Kubernetes integration, and loads the platform catalog and API-service template from `backstage/`. Its upstream vanilla image is still a demo image, not a customized production Backstage build. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
+Backstage runs a custom image built from the separate [platform-engineering-lab-backstage](https://github.com/pioneershahid/platform-engineering-lab-backstage) repository. The frontend includes Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes Kubernetes Ingestor and Crossplane Resources. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. The existing API-service template stays available. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
 ## Repository layout
 
@@ -34,13 +34,12 @@ gitops/
   applications/               nginx and Vault-secret consumer workloads
   crossplane/                 AWS provider and Floci ProviderConfig
   vault/                      SecretStore and ExternalSecret
-backstage/
-  catalog-info.yaml           platform owner group and Backstage catalog entity
-  templates/node-service/     API service Golden Path and generated skeleton
 platform-apis/
   xbucket/                    XRD, Floci Composition, demo claim
 terraform/                    Proxmox VMs and K3s bootstrap
 ```
+
+Backstage source, catalog entity, software templates, and image workflow are maintained in the separate `platform-engineering-lab-backstage` repository. The chart values, image digest, runtime secrets, RBAC, and catalog URLs remain managed here in `gitops/argocd/apps/backstage.yaml`.
 
 ## Provisioning
 
@@ -84,7 +83,7 @@ terraform validate
 terraform plan
 ```
 
-Review the plan for the Ubuntu image (already in state from the earlier attempt), two snippets, and two new VMs, with no unrelated replacements or destruction; then:
+On a fresh install, expect the Ubuntu image, two cloud-init snippets, and two VMs. On this existing cluster, expect no VM replacement unless you intentionally change an immutable setting. Review every proposed replacement or destruction; do not approve an unexpected VM replacement. Then:
 
 ```powershell
 terraform apply
@@ -101,6 +100,8 @@ sudo kubectl get applications -n argocd
 ```
 
 Both `platform-control-plane` and `platform-worker-1` should become `Ready`. DHCP is used by default; reserve leases if stable addresses are needed. The server IP can be read from `terraform output platform_vm_ipv4_address`. Keep the K3s kubeconfig private if copying it off the VM.
+
+Argo CD begins reconciling as soon as cloud-init applies the root Application. After the server is reachable, create the runtime Secrets in this README's Backstage, Floci, and Vault sections as soon as their namespaces exist. Dependent child Applications may temporarily be degraded until their required Secrets are present; Argo CD retries reconciliation. These credentials are deliberately not committed to Git.
 
 ## GitOps checks
 
@@ -131,7 +132,17 @@ Traefik routes the browser-facing UIs over HTTP using the private `home.arpa` na
 
 If router DNS records are unavailable, add those hostnames to the Windows hosts file at `C:\Windows\System32\drivers\etc\hosts`, all mapped to `192.168.1.89`. GitOps manages these routes in `gitops/ingress`; Vault's chart UI is enabled by its Argo CD Application. Argo CD's self-signed in-cluster HTTPS endpoint is used behind Traefik, with certificate verification disabled only for that internal hop.
 
-These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. Backstage's root URL redirects to its catalog page. Guest sign-in is enabled for this development lab, so anyone on the LAN can enter; configure a real identity provider before storing sensitive data or sharing it beyond the trusted LAN. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
+These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. The server address above is DHCP-assigned; reserve it in the router and update DNS/hosts entries if it changes. Backstage's root URL redirects to its catalog page. Guest sign-in is enabled for this development lab, so anyone on the LAN can enter; configure a real identity provider and HTTPS before sharing the portal or storing sensitive data. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
+
+### Current live status
+
+Point-in-time check from the K3s server on **2026-12-09**; always recheck before applying changes:
+
+- Both K3s nodes are `Ready` (`192.168.1.89` server, `192.168.1.23` worker). Backstage and its PostgreSQL pod are Ready; the `backstage-github` Secret exists in the cluster and is not stored in Git.
+- Backstage, Crossplane, monitoring, nginx, and most other Argo CD Applications are `Synced` and `Healthy`.
+- **Argo CD ApplicationSet is currently unhealthy:** its controller is in `CrashLoopBackOff`, and its logs report that the `ApplicationSet` kind has no REST mapping. The `applicationsets.argoproj.io` CRD is absent. Restarting the controller without restoring the CRD is not a root-cause fix.
+- **Vault-to-ESO demo is currently unhealthy:** the `SecretStore` is Ready, but `ExternalSecret/demo-secret` is not Ready and reports `could not get secret data from provider`. Vault no longer has the `secret/demo` path. Vault is in dev mode and loses its data when its pod restarts.
+- The OpenTelemetry Collector currently exports OTLP data to its `debug` exporter; application telemetry is not yet flowing into Prometheus/Grafana.
 
 ### Step-by-step troubleshooting
 
@@ -145,57 +156,102 @@ Use this order so each check narrows down a different layer. Run the `kubectl` c
 6. **Compare GitOps desired state with cluster state.** Run `sudo kubectl get applications -n argocd` and `sudo kubectl describe application backstage -n argocd`. Resolve sync or health errors in Git first; avoid making an untracked live edit that Argo CD will overwrite.
 7. **Verify after a fix.** Wait for the Argo CD Application to become `Synced` and `Healthy`, hard-refresh the browser, and confirm the scripts and styles in Developer Tools load from the expected HTTP origin.
 
-If `argocd-applicationset-controller` is in `CrashLoopBackOff`, inspect the previous container log and pod events before restarting it:
+If `argocd-applicationset-controller` is in `CrashLoopBackOff`, inspect the previous container log, pod events, and required CRDs. Fix the cause before restarting it:
 
 ```shell
 sudo kubectl logs -n argocd deployment/argocd-applicationset-controller --previous --tail=100
 sudo kubectl describe pod -n argocd <applicationset-controller-pod>
-sudo kubectl rollout restart deployment/argocd-applicationset-controller -n argocd
-sudo kubectl rollout status deployment/argocd-applicationset-controller -n argocd
 ```
 
 For this Backstage route, the HTML returned `200`, but the browser console reported `ERR_CERT_AUTHORITY_INVALID` for every JavaScript and CSS asset. The response's `Content-Security-Policy` contained `upgrade-insecure-requests`, which made the browser request those assets over HTTPS even though this LAN route is HTTP. The Backstage chart now sets its public URLs and required app identity values, disables only that CSP directive, and enables the development guest provider; the remaining CSP directives stay enabled. The root route redirects to `/catalog`, since that is the app's working landing page. For a production deployment, use HTTPS with a trusted certificate and a real identity provider instead of these development-only settings.
 
-## Backstage catalog, Kubernetes integration, and Golden Path
-
-The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. Its catalog statically registers the platform team and Backstage component from `backstage/catalog-info.yaml`, plus the `Create an API service` template. The component and generated workloads use `backstage.io/kubernetes-id`; the Kubernetes plugin queries the in-cluster API using a dedicated `backstage` ServiceAccount and a read-only ClusterRole. It can read workload, event, quota, limit-range, and HPA metadata, but cannot read Kubernetes Secrets or write resources. The plugin skips metrics lookup because the lab does not configure the Kubernetes metrics API for Backstage.
-
-Backstage now uses PostgreSQL instead of the image's ephemeral default database. Before applying the GitOps change on a fresh install, create the database credentials Secret in the `backstage` namespace; the password is generated on the K3s server and is not stored in Git:
+The last live ApplicationSet failure was specifically caused by the missing CRD. Verify it first:
 
 ```shell
+sudo kubectl get crd applicationsets.argoproj.io
+sudo kubectl logs -n argocd deployment/argocd-applicationset-controller --previous --tail=80
+```
+
+If that CRD is absent, restore the CRD matching the installed Argo CD version (`v3.6.4` here), then restart and verify the controller:
+
+```shell
+sudo kubectl apply -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/crds/applicationset-crd.yaml
+sudo kubectl rollout restart deployment/argocd-applicationset-controller -n argocd
+sudo kubectl rollout status deployment/argocd-applicationset-controller -n argocd
+sudo kubectl get crd applicationsets.argoproj.io
+```
+
+Keep the CRD in place during future Argo CD upgrades. Confirm the ApplicationSet controller stays Ready after restarting; a one-time rollout restart only helps if the required API is registered.
+
+## Backstage catalog, Kubernetes integration, and Golden Path
+
+The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. It registers the platform group and Backstage component from `pioneershahid/platform-engineering-lab-backstage/catalog-info.yaml`, plus the API-service template in that repository. The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
+
+Backstage uses PostgreSQL instead of the image's ephemeral default database. On a fresh install, create the database credentials Secret in the `backstage` namespace as soon as the namespace exists; Argo CD will retry Backstage until the Secret is available. The password is generated on the K3s server and is not stored in Git. **Run this password-generation example only for a new database.** Replacing the Kubernetes Secret later does not rotate the password inside an already-initialized PostgreSQL database and can break Backstage:
+
+```shell
+set -euo pipefail
 sudo kubectl create namespace backstage --dry-run=client -o yaml | sudo kubectl apply -f -
+umask 077
 DB_PASSWORD=$(openssl rand -base64 32)
+password_file=$(mktemp)
+trap 'rm -f "$password_file"; unset DB_PASSWORD' EXIT
+printf '%s' "$DB_PASSWORD" > "$password_file"
 sudo kubectl create secret generic backstage-postgresql -n backstage \
-  --from-literal=admin-password="$DB_PASSWORD" \
-  --from-literal=user-password="$DB_PASSWORD" \
+  --from-file=admin-password="$password_file" \
+  --from-file=user-password="$password_file" \
   --dry-run=client -o yaml | sudo kubectl apply -f -
 unset DB_PASSWORD
+rm -f "$password_file"
+trap - EXIT
 ```
 
 The PostgreSQL chart stores data in a 5 GiB `local-path` PVC on `platform-control-plane`. This survives container and pod replacement, but it is node-local: it does not protect data from losing/recreating that VM. Back up the database before treating the catalog as important, and migrate to replicated/remote storage before production use.
 
-The template creates a public GitHub repository, runs a GitHub Actions workflow to build and publish an immutable image, registers the component in Backstage, and generates Kubernetes manifests plus an Argo CD `Application`. GitHub publishing requires a personal GitHub credential with permission to create repositories and dispatch workflows. Do not add the credential to Git. In a private SSH session on the K3s server, create the Secret and restart Backstage to load it:
+The template creates a public GitHub repository, dispatches its initial GitHub Actions workflow, registers the component in Backstage, and generates Kubernetes manifests plus an Argo CD `Application`. The workflow builds a container, publishes it to GHCR under its commit SHA, then commits that image reference to `k8s/deployment.yaml`. The generated `argocd/application.yaml` is **not** automatically discovered by the platform root Application; apply it once as described below.
+
+GitHub publishing requires a dedicated, expiring credential with permission to create a public repository under the selected owner, write the generated files/workflow, and dispatch the workflow. Create it from GitHub **Settings → Developer settings → Personal access tokens**; organization-owned repositories may require owner approval. Use the narrowest permissions your GitHub account allows. Never put the token in Git, a Terraform variable, or a command-line literal. This is separate from the per-repository Actions `GITHUB_TOKEN`, which the generated workflow uses to publish its image and commit the image reference; Backstage's credential does not need GHCR package-publish access. The live cluster currently has `backstage-github`; if you need to create or rotate it, use a private SSH session on the K3s server and pass the token through a protected temporary file rather than `--from-literal`. Verify presence without reading the Secret value using `sudo kubectl get secret backstage-github -n backstage`.
 
 ```shell
-read -s GITHUB_TOKEN
+set -euo pipefail
+umask 077
+token_file=$(mktemp)
+trap 'rm -f "$token_file"; unset GITHUB_TOKEN' EXIT
+read -rsp 'GitHub token: ' GITHUB_TOKEN
 printf '\n'
+printf '%s' "$GITHUB_TOKEN" > "$token_file"
+sudo kubectl create namespace backstage --dry-run=client -o yaml | sudo kubectl apply -f -
 sudo kubectl create secret generic backstage-github -n backstage \
-  --from-literal=token="$GITHUB_TOKEN" \
+  --from-file=token="$token_file" \
   --dry-run=client -o yaml | sudo kubectl apply -f -
 unset GITHUB_TOKEN
+rm -f "$token_file"
+trap - EXIT
 sudo kubectl rollout restart deployment/backstage -n backstage
 sudo kubectl rollout status deployment/backstage -n backstage
 ```
 
-After generating a service, apply its `argocd/application.yaml` once to register the new repository with Argo CD. Argo CD then manages the workload from that repository's `k8s/` directory. Make the generated GHCR package public after its first successful workflow run so K3s can pull it without registry credentials. The app hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS or hosts-file entry pointing to the Traefik address.
+In Backstage, open **Create** → **Create an API service**, enter a lowercase DNS-compatible name, description, GitHub owner, and catalog owner, then run the template. Follow the task output to the new repository and confirm its `build-publish.yaml` Actions run succeeds. Make the generated GHCR package public after its first successful run so K3s can pull it without registry credentials.
+
+Apply the generated application once from the server (replace the owner and service name with the values you entered):
+
+```shell
+OWNER=pioneershahid
+SERVICE=my-api
+sudo kubectl apply -f "https://raw.githubusercontent.com/${OWNER}/${SERVICE}/main/argocd/application.yaml"
+sudo kubectl get application "$SERVICE" -n argocd
+sudo kubectl get pods,svc,ingress -n "$SERVICE"
+```
+
+Wait for the Argo CD Application to become `Synced` and `Healthy`, and the pod to become Ready. The starter deployment has health probes and Backstage Kubernetes labels, but it does not yet emit application metrics or traces. Its hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS/hosts-file entry pointing to the Traefik address.
 
 Backstage uses guest sign-in and the customized frontend, which registers the Scaffolder, Kubernetes, and Notifications plugins. Guest access is not authentication; keep the service on a trusted LAN. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
 
 ### Custom Backstage frontend image
 
-The customized Backstage app lives in `backstage/app`. Its GitHub Actions workflow runs the type check and backend build, then publishes `ghcr.io/pioneershahid/platform-engineering-lab-backstage` with a commit-specific `sha-<commit>` tag and a `latest` tag. The workflow builds an image; it does not deploy it. After a successful build, update the Backstage chart image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml`. The current GHCR package is public, and an anonymous pull of the pinned image was verified.
+The standalone Backstage app and its image workflow live in `pioneershahid/platform-engineering-lab-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-engineering-lab-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.
 
-The custom backend reads its public URLs and PostgreSQL connection from chart-provided environment variables. Its production config intentionally does not define catalog locations, so it preserves the platform catalog and template configured in the Helm values. The Golden Path's GitHub publish step still requires the optional `backstage-github` Secret described above; without that credential, the template can be viewed but cannot publish a new repository.
+The custom backend reads its public URLs and PostgreSQL connection from chart-provided environment variables. Its production config intentionally does not define catalog locations, so it preserves the platform catalog and template configured in the Helm values. Both the API-service template and generated Crossplane claim pull requests use the `backstage-github` Secret described above. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
 
 ## One-time Floci credentials
 
@@ -232,19 +288,33 @@ kubectl get secret demo-secret -n default
 kubectl get pods -n default -l app=vault-secret-consumer
 ```
 
-This is only a smoke test. Replace dev-mode Vault, static token auth, and ephemeral storage before handling any real secrets.
+Check the full ExternalSecret condition, not just whether the Kubernetes Secret exists:
+
+```powershell
+kubectl get secretstore vault -n default
+kubectl get externalsecret demo-secret -n default
+kubectl describe externalsecret demo-secret -n default
+```
+
+The last live check found the `secret/demo` path missing from Vault after the dev-mode pod restarted. Re-run the `vault kv put` command after any Vault restart, then wait for `ExternalSecret/demo-secret` to report `Ready=True` before treating the consumer as a successful test. A previously-created Kubernetes Secret may remain even while the latest ESO refresh is failing. This is only a smoke test; replace dev-mode Vault, static token auth, and ephemeral storage before handling any real secrets.
 
 ## Build order and next platform work
 
-The last live check found the K3s server (`192.168.1.89`) and DHCP-addressed worker Ready; use `kubectl get nodes -o wide` for the worker's current address. All Argo CD Applications were Synced and Healthy, including Backstage, monitoring, OpenTelemetry, Vault/ESO, and Crossplane. The Vault demo secret was synchronized into Kubernetes and consumed by its test pod; the `XBucket` claim created a Ready S3 bucket in Floci. These are development smoke tests, not production configurations.
+The cluster is a working lab foundation, not yet a complete or production-ready IDP. The following order addresses the current failures first and then completes the developer path:
 
-1. Replace Vault dev settings with an appropriate persistent/authenticated setup before real usage.
-2. Build `XApplication` and `XEnvironment`, then consider `XDatabase` only after validating its target backend. Do not claim Floci supports RDS unless its required APIs have been confirmed.
-3. Customize Backstage with catalog sources and a Golden Path template that creates a repository, Dockerfile, CI workflow, Argo CD config, and catalog entry.
+1. **Restore Argo CD ApplicationSet.** Confirm the missing CRD is restored and the controller stays Ready (see the troubleshooting steps above). Then verify automatic reconciliation by changing a harmless Git-managed value and observing Argo CD converge.
+2. **Restore the Vault/ESO smoke test.** Re-seed `secret/demo` in Vault, wait for `ExternalSecret/demo-secret` to become Ready, and confirm the consumer uses the expected value. This will fail again if the dev-mode Vault pod restarts; replace it with persistent storage and authenticated access before using it for real application secrets.
+3. **Complete one Golden Path service end to end.** Rotate any credential that has been exposed, verify the `backstage-github` Secret is current, create a service in Backstage, confirm the repository and GHCR image are published, make the package public, apply its Argo CD Application, and verify the pod, catalog entity, Kubernetes view, and LAN route. This proves repo creation and GitOps deployment; app metrics/traces still need to be added.
+4. **Secure the portal.** Replace guest auth with an organizational identity provider, use trusted HTTPS, and define ownership and access boundaries before sharing it beyond the private lab network.
+5. **Finish observability.** Route application OTLP telemetry to useful backends and dashboards. The collector currently uses `debug` exporters; nginx's Prometheus exporter is the only application-level metric path demonstrated so far.
+6. **Expand platform APIs.** Implement and test `XApplication` and `XEnvironment`; then design `XDatabase` only after choosing and validating a real backend. Do not claim Floci provides RDS unless its required APIs are confirmed. The current working Crossplane abstraction is `XBucket` against Floci.
+7. **Add durability and operations.** Back up PostgreSQL and Terraform state, plan K3s/Argo CD/provider upgrades, define resource quotas and policies for generated namespaces, and test recovery from VM or node loss.
+
+The intended end-to-end developer flow is: **Backstage template → GitHub repository and Actions image build → GitOps Application → K3s workload → catalog/Kubernetes visibility → application telemetry and secrets**. Today, the repository/template, Backstage plugins, Kubernetes read-only integration, PostgreSQL, Crossplane `XBucket`, and basic nginx monitoring are present. The live blockers and incomplete stages above must be resolved before calling the IDP fully working.
 
 ## Security and lifecycle
 
 - Never commit Proxmox passwords, private keys, kubeconfigs, Terraform state, generated K3s tokens, Floci credentials, or rendered Kubernetes Secrets.
 - Terraform state and cloud-init snippets contain the K3s join token; restrict access and store state securely.
-- Use a read-only GitHub credential if the repository becomes private; never commit tokens or keys.
+- Keep Backstage's repository-publishing credential separate from any read-only catalog credential; store runtime credentials only in Kubernetes Secrets and grant each credential the minimum required permissions.
 - Review `terraform destroy` plans carefully; it removes Terraform-managed resources.

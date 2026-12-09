@@ -16,9 +16,9 @@ spec:
           replicas: 1
           image:
             registry: ghcr.io
-            repository: pioneershahid/platform-engineering-lab-backstage
-            tag: sha-8334f79b92fa27141125885c0389a1da18aec651
-            digest: sha256:0156babf39cc9a9d447bb5752c629ae5a7bed4a3546b763a722cee505aaf7f9d
+            repository: pioneershahid/platform-engineering-lab-backstage-app
+            tag: sha-0ef7a51386d2c533a0da5df4e557986d9b37bfe3
+            digest: sha256:b3a609dd5011773463ca5c07de274e73e13ab4e472b3517599528ca373341ccb
           appConfig:
             app:
               title: Platform Engineering Lab
@@ -27,12 +27,12 @@ spec:
               name: Platform Engineering Lab
             catalog:
               rules:
-                - allow: [Component, Group, Template]
+                - allow: [Component, Group, Template, API, Resource]
               locations:
                 - type: url
-                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab/main/backstage/catalog-info.yaml
+                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab-backstage/main/catalog-info.yaml
                 - type: url
-                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab/main/backstage/templates/node-service/template.yaml
+                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab-backstage/main/templates/node-service/template.yaml
             auth:
               environment: development
               providers:
@@ -70,6 +70,42 @@ spec:
                       authProvider: serviceAccount
                       skipTLSVerify: false
                       skipMetricsLookup: true
+            crossplane:
+              enablePermissions: false
+            kubernetesIngestor:
+              defaultOwner: group:default/platform-team
+              ingestAPIsAsCRDs: false
+              allowedClusterNames:
+                - k3s-lab
+              components:
+                enabled: true
+                onlyIngestAnnotatedResources: true
+                excludedNamespaces:
+                  - argocd
+                  - backstage
+                  - crossplane-system
+                  - external-secrets
+                  - kube-public
+                  - kube-system
+                  - monitoring
+                  - vault
+              crossplane:
+                enabled: true
+                claims:
+                  ingestAllClaims: true
+                xrds:
+                  enabled: true
+                  ingestOnlyAsAPI: false
+                  publishPhase:
+                    allowedTargets:
+                      - github.com
+                    target: github
+                    git:
+                      repoUrl: github.com?owner=pioneershahid&repo=platform-engineering-lab
+                      targetBranch: main
+                      branchPrefix: backstage/
+                    allowRepoSelection: false
+              argoIntegration: true
           extraEnvVars:
             - name: BACKSTAGE_APP_BASE_URL
               value: http://backstage.platform.home.arpa
@@ -156,6 +192,38 @@ spec:
               apiGroup: rbac.authorization.k8s.io
               kind: ClusterRole
               name: backstage-kubernetes-read
+            subjects:
+              - kind: ServiceAccount
+                name: backstage
+                namespace: backstage
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata:
+              name: backstage-crossplane-read
+            rules:
+              - apiGroups: ["apiextensions.k8s.io"]
+                resources: [customresourcedefinitions]
+                verbs: [get, list, watch]
+              - apiGroups: ["apiextensions.crossplane.io"]
+                resources: [compositeresourcedefinitions, compositions, compositionrevisions]
+                verbs: [get, list, watch]
+              - apiGroups: ["platform.io"]
+                resources: [xbuckets, xbuckets/status]
+                verbs: [get, list, watch]
+              - apiGroups: ["s3.aws.crossplane.io"]
+                resources: [buckets, buckets/status]
+                verbs: [get, list, watch]
+              - apiGroups: ["events.k8s.io"]
+                resources: [events]
+                verbs: [get, list, watch]
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata:
+              name: backstage-crossplane-read
+            roleRef:
+              apiGroup: rbac.authorization.k8s.io
+              kind: ClusterRole
+              name: backstage-crossplane-read
             subjects:
               - kind: ServiceAccount
                 name: backstage

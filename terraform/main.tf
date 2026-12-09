@@ -25,6 +25,11 @@ resource "proxmox_virtual_environment_file" "cloud_init" {
   }
 }
 
+locals {
+  # QEMU reports the loopback interface first; the VM's LAN NIC is second.
+  platform_vm_ipv4_address = proxmox_virtual_environment_vm.platform.ipv4_addresses[1][0]
+}
+
 resource "random_password" "k3s_token" {
   length  = 48
   special = false
@@ -96,7 +101,7 @@ resource "proxmox_virtual_environment_file" "worker_cloud_init" {
       ssh_public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
       k3s_channel    = var.k3s_channel
       k3s_token      = random_password.k3s_token.result
-      k3s_server_url = "https://${proxmox_virtual_environment_vm.platform.ipv4_addresses[0][0]}:6443"
+      k3s_server_url = "https://${local.platform_vm_ipv4_address}:6443"
     })
     file_name = "${var.worker_vm_name}-cloud-init.yaml"
   }

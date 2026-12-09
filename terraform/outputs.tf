@@ -10,7 +10,7 @@ output "platform_vm_name" {
 
 output "platform_vm_ipv4_address" {
   description = "IPv4 address of the K3s server."
-  value       = proxmox_virtual_environment_vm.platform.ipv4_addresses[0][0]
+  value       = local.platform_vm_ipv4_address
 }
 
 output "worker_vm_id" {

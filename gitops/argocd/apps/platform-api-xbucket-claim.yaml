@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-api-xbucket-claim
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+    targetRevision: main
+    path: platform-apis/xbucket/claim
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 15
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

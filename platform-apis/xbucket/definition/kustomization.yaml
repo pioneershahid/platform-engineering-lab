@@ -3,4 +3,3 @@ kind: Kustomization
 resources:
   - definition.yaml
   - composition.yaml
-  - demo-bucket.yaml

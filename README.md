@@ -22,9 +22,9 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 
 - **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server and agent VMs.
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
-- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and the Backstage Helm chart.
+- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and the Backstage Helm chart. The XBucket definition and demo claim sync separately so Kubernetes can register the API before the claim is applied.
 
-Backstage currently uses the upstream vanilla demo image, pinned to `v1.57.4`, and basic chart configuration; this is not a customized production Backstage instance or completed Golden Path. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
+Backstage currently uses the upstream vanilla demo image with the chart's default `latest` tag and basic chart configuration; this is not a customized production Backstage instance or completed Golden Path. Vault is intentionally ephemeral development mode with no persistent storage. Do not use it for real secrets.
 
 ## Repository layout
 
@@ -110,6 +110,8 @@ kubectl port-forward service/nginx 8080:80 -n default
 ```
 
 The nginx exporter and ServiceMonitor expose request metrics to Prometheus. For example, port-forward Grafana with `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80` and inspect the Prometheus data sources. ServiceMonitor resources may remain pending until kube-prometheus-stack installs its CRDs; Argo CD will retry reconciliation.
+
+Argo CD uses server-side apply for the large Prometheus and External Secrets CRDs to avoid Kubernetes' client-side `last-applied` annotation size limit.
 
 ## One-time Floci credentials
 

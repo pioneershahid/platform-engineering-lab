@@ -8,7 +8,7 @@ spec:
   source:
     repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
     targetRevision: main
-    path: platform-apis/xbucket
+    path: platform-apis/xbucket/definition
   destination:
     server: https://kubernetes.default.svc
     namespace: crossplane-system

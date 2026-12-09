@@ -15,4 +15,4 @@ users:
       - ${jsonencode(ssh_public_key)}
 runcmd:
   - [systemctl, enable, --now, qemu-guest-agent]
-  - [sh, -c, "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} K3S_URL=${k3s_server_url} K3S_TOKEN='${k3s_token}' sh -"]
+  - [sh, -c, "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=${k3s_channel} INSTALL_K3S_EXEC='agent --with-node-id' K3S_URL=${k3s_server_url} K3S_TOKEN='${k3s_token}' sh -"]

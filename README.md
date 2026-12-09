@@ -14,7 +14,7 @@ Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneers
 | VM network | `vmbr0`, DHCP by default |
 | Floci | `192.168.1.33:4566` |
 
-Terraform creates both nodes; the agent joins the server using a generated K3s token. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
+Terraform creates both nodes; the agent joins the server using a generated K3s token. Worker bootstrap uses K3s `--with-node-id` so a recreated VM registers with a unique Kubernetes node name rather than conflicting with a stale node password. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
 
 At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB available memory, with about 249 GiB free on `local-lvm`. The two VMs allocate 12 GiB RAM and 90 GiB disk combined, leaving little host memory headroom for existing VMs and Proxmox itself. Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
 
@@ -113,6 +113,23 @@ The nginx exporter and ServiceMonitor expose request metrics to Prometheus. The 
 
 The External Secrets chart marks its CRDs for server-side apply. Monitoring uses replace only for out-of-sync resources, avoiding Kubernetes' 262144-byte client-side `last-applied` annotation limit on Prometheus Operator CRDs while minimizing replacement of already-synced chart resources. Both Applications retry transient sync failures.
 
+## Browser access on the LAN
+
+Traefik routes the browser-facing UIs over HTTP using the private `home.arpa` namespace. The control-plane node currently has address `192.168.1.89`; reserve that address in the router's DHCP settings before relying on it. Configure local DNS A records for the following names to resolve to that address:
+
+| Service | URL |
+| --- | --- |
+| Argo CD | `http://argocd.platform.home.arpa` |
+| Backstage | `http://backstage.platform.home.arpa` |
+| Grafana | `http://grafana.platform.home.arpa` |
+| Prometheus | `http://prometheus.platform.home.arpa` |
+| Vault | `http://vault.platform.home.arpa` |
+| nginx | `http://nginx.platform.home.arpa` |
+
+If router DNS records are unavailable, add those hostnames to the Windows hosts file at `C:\Windows\System32\drivers\etc\hosts`, all mapped to `192.168.1.89`. GitOps manages these routes in `gitops/ingress`; Vault's chart UI is enabled by its Argo CD Application. Argo CD's self-signed in-cluster HTTPS endpoint is used behind Traefik, with certificate verification disabled only for that internal hop.
+
+These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
+
 ## One-time Floci credentials
 
 The Crossplane ProviderConfig targets `http://192.168.1.33:4566`. Its Kubernetes Secret is intentionally not stored in Git. After Crossplane creates the `crossplane-system` namespace, create the emulator-only credentials Secret from a temporary local file in PowerShell:
@@ -152,7 +169,7 @@ This is only a smoke test. Replace dev-mode Vault, static token auth, and epheme
 
 ## Build order and next platform work
 
-The K3s server (`192.168.1.89`) and worker (`192.168.1.77`) are Ready. All Argo CD Applications are Synced and Healthy, including Backstage, monitoring, OpenTelemetry, Vault/ESO, and Crossplane. The Vault demo secret is synchronized into Kubernetes and consumed by its test pod; the `XBucket` claim created a Ready S3 bucket in Floci. These are development smoke tests, not production configurations.
+The last live check found the K3s server (`192.168.1.89`) and DHCP-addressed worker Ready; use `kubectl get nodes -o wide` for the worker's current address. All Argo CD Applications were Synced and Healthy, including Backstage, monitoring, OpenTelemetry, Vault/ESO, and Crossplane. The Vault demo secret was synchronized into Kubernetes and consumed by its test pod; the `XBucket` claim created a Ready S3 bucket in Floci. These are development smoke tests, not production configurations.
 
 1. Replace Vault dev settings with an appropriate persistent/authenticated setup before real usage.
 2. Build `XApplication` and `XEnvironment`, then consider `XDatabase` only after validating its target backend. Do not claim Floci supports RDS unless its required APIs have been confirmed.

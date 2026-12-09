@@ -23,26 +23,40 @@ spec:
           scheme: https
           serversTransport: argocd-server-transport
 ---
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: backstage-root-to-catalog
+  namespace: backstage
+spec:
+  redirectRegex:
+    regex: ^http://backstage\.platform\.home\.arpa/$
+    replacement: http://backstage.platform.home.arpa/catalog
+    permanent: false
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
 metadata:
   name: backstage
   namespace: backstage
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web
 spec:
-  ingressClassName: traefik
-  rules:
-    - host: backstage.platform.home.arpa
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: backstage
-                port:
-                  number: 7007
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`backstage.platform.home.arpa`) && Path(`/`)
+      kind: Rule
+      priority: 100
+      middlewares:
+        - name: backstage-root-to-catalog
+      services:
+        - name: backstage
+          port: 7007
+    - match: Host(`backstage.platform.home.arpa`) && PathPrefix(`/`)
+      kind: Rule
+      priority: 10
+      services:
+        - name: backstage
+          port: 7007
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

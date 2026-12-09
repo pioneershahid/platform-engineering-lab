@@ -128,7 +128,7 @@ Traefik routes the browser-facing UIs over HTTP using the private `home.arpa` na
 
 If router DNS records are unavailable, add those hostnames to the Windows hosts file at `C:\Windows\System32\drivers\etc\hosts`, all mapped to `192.168.1.89`. GitOps manages these routes in `gitops/ingress`; Vault's chart UI is enabled by its Argo CD Application. Argo CD's self-signed in-cluster HTTPS endpoint is used behind Traefik, with certificate verification disabled only for that internal hop.
 
-These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. Backstage guest sign-in is enabled for this development lab, so anyone on the LAN can enter; configure a real identity provider before storing sensitive data or sharing it beyond the trusted LAN. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
+These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. Backstage's root URL redirects to its catalog page. Guest sign-in is enabled for this development lab, so anyone on the LAN can enter; configure a real identity provider before storing sensitive data or sharing it beyond the trusted LAN. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
 
 ### Step-by-step troubleshooting
 
@@ -142,7 +142,16 @@ Use this order so each check narrows down a different layer. Run the `kubectl` c
 6. **Compare GitOps desired state with cluster state.** Run `sudo kubectl get applications -n argocd` and `sudo kubectl describe application backstage -n argocd`. Resolve sync or health errors in Git first; avoid making an untracked live edit that Argo CD will overwrite.
 7. **Verify after a fix.** Wait for the Argo CD Application to become `Synced` and `Healthy`, hard-refresh the browser, and confirm the scripts and styles in Developer Tools load from the expected HTTP origin.
 
-For this Backstage route, the HTML returned `200`, but the browser console reported `ERR_CERT_AUTHORITY_INVALID` for every JavaScript and CSS asset. The response's `Content-Security-Policy` contained `upgrade-insecure-requests`, which made the browser request those assets over HTTPS even though this LAN route is HTTP. The Backstage chart now sets its public URLs and required app identity values, disables only that CSP directive, and enables the development guest provider; the remaining CSP directives stay enabled. For a production deployment, use HTTPS with a trusted certificate and a real identity provider instead of these development-only settings.
+If `argocd-applicationset-controller` is in `CrashLoopBackOff`, inspect the previous container log and pod events before restarting it:
+
+```shell
+sudo kubectl logs -n argocd deployment/argocd-applicationset-controller --previous --tail=100
+sudo kubectl describe pod -n argocd <applicationset-controller-pod>
+sudo kubectl rollout restart deployment/argocd-applicationset-controller -n argocd
+sudo kubectl rollout status deployment/argocd-applicationset-controller -n argocd
+```
+
+For this Backstage route, the HTML returned `200`, but the browser console reported `ERR_CERT_AUTHORITY_INVALID` for every JavaScript and CSS asset. The response's `Content-Security-Policy` contained `upgrade-insecure-requests`, which made the browser request those assets over HTTPS even though this LAN route is HTTP. The Backstage chart now sets its public URLs and required app identity values, disables only that CSP directive, and enables the development guest provider; the remaining CSP directives stay enabled. The root route redirects to `/catalog`, since that is the app's working landing page. For a production deployment, use HTTPS with a trusted certificate and a real identity provider instead of these development-only settings.
 
 ## One-time Floci credentials
 

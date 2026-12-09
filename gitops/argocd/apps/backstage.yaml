@@ -23,7 +23,8 @@ spec:
             auth:
               environment: development
               providers:
-                guest: {}
+                guest:
+                  dangerouslyAllowOutsideDevelopment: true
             backend:
               baseUrl: http://backstage.platform.home.arpa
               csp:

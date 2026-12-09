@@ -9,23 +9,30 @@ spec:
   compositeTypeRef:
     apiVersion: platform.io/v1alpha1
     kind: XBucket
-  mode: Resources
-  resources:
-    - name: bucket
-      base:
-        apiVersion: s3.aws.crossplane.io/v1beta1
-        kind: Bucket
-        metadata:
-          annotations:
-            crossplane.io/external-name: replace-me
-        spec:
-          deletionPolicy: Delete
-          forProvider:
-            locationConstraint: us-east-1
-          providerConfigRef:
-            name: floci
-      patches:
-        - fromFieldPath: spec.name
-          toFieldPath: metadata.annotations[crossplane.io/external-name]
-        - fromFieldPath: spec.region
-          toFieldPath: spec.forProvider.locationConstraint
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: bucket
+            base:
+              apiVersion: s3.aws.crossplane.io/v1beta1
+              kind: Bucket
+              metadata:
+                annotations:
+                  crossplane.io/external-name: replace-me
+              spec:
+                deletionPolicy: Delete
+                forProvider:
+                  locationConstraint: us-east-1
+                providerConfigRef:
+                  name: floci
+            patches:
+              - fromFieldPath: spec.name
+                toFieldPath: metadata.annotations[crossplane.io/external-name]
+              - fromFieldPath: spec.region
+                toFieldPath: spec.forProvider.locationConstraint

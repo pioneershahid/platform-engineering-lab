@@ -9,7 +9,7 @@ metadata:
     managed-by: backstage
 spec:
   forProvider:
-    region: eu-west-1
+    region: us-east-1
   providerConfigRef:
     name: default
 ---
@@ -19,7 +19,7 @@ metadata:
   name: first-bucket
 spec:
   forProvider:
-    region: eu-west-1
+    region: us-east-1
     bucketRef:
       name: first-bucket
     blockPublicAcls: true
@@ -36,7 +36,7 @@ metadata:
   name: first-bucket
 spec:
   forProvider:
-    region: eu-west-1
+    region: us-east-1
     bucketRef:
       name: first-bucket
     versioningConfiguration:

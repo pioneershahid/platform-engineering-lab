@@ -187,6 +187,23 @@ Keep the CRD in place during future Argo CD upgrades. Confirm the ApplicationSet
 
 The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. It registers the platform group and Backstage component from `pioneershahid/platform-engineering-lab-backstage/catalog-info.yaml`, plus the API-service template in that repository. The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
 
+The Kubernetes page is entity-linked, not a cluster-wide workload list. To add a workload, opt its Deployment into catalog ingestion and give the pod template a matching Kubernetes ID. The Nginx demo is configured as an example:
+
+```yaml
+metadata:
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/name: nginx
+    terasky.backstage.io/component-annotations: backstage.io/kubernetes-id=nginx
+spec:
+  template:
+    metadata:
+      labels:
+        backstage.io/kubernetes-id: nginx
+```
+
+Argo CD applies the Deployment change; after the Kubernetes Ingestor refreshes, open **Catalog → nginx → Kubernetes** to see its matching pod. Workloads without the opt-in annotation remain excluded.
+
 Backstage uses PostgreSQL instead of the image's ephemeral default database. On a fresh install, create the database credentials Secret in the `backstage` namespace as soon as the namespace exists; Argo CD will retry Backstage until the Secret is available. The password is generated on the K3s server and is not stored in Git. **Run this password-generation example only for a new database.** Replacing the Kubernetes Secret later does not rotate the password inside an already-initialized PostgreSQL database and can break Backstage:
 
 ```shell

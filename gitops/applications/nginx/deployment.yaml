@@ -3,6 +3,12 @@ kind: Deployment
 metadata:
   name: nginx
   namespace: default
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/name: nginx
+    terasky.backstage.io/title: Nginx
+    terasky.backstage.io/component-type: service
+    terasky.backstage.io/component-annotations: backstage.io/kubernetes-id=nginx
 spec:
   replicas: 1
   selector:
@@ -12,6 +18,7 @@ spec:
     metadata:
       labels:
         app: nginx
+        backstage.io/kubernetes-id: nginx
     spec:
       containers:
         - name: nginx

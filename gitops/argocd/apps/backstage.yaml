@@ -17,8 +17,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-engineering-lab-backstage-app
-            tag: sha-0aa0b641058fa234fd62621dd50a006ee2a61184
-            digest: sha256:e8aa7440f418d21427e5dabde0c5fee7d31fb1e0ff0e54f7da76244978159de9
+            tag: sha-57728f33f547374f61d305b719da692c6262fbab
+            digest: sha256:f42fafb9c0c4727829a46dc2b4aaa4b85856f1cf37867b4a14ca50e3af8ade94
           appConfig:
             app:
               title: Platform Engineering Lab

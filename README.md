@@ -264,6 +264,8 @@ Wait for the Argo CD Application to become `Synced` and `Healthy`, and the pod t
 
 Backstage uses guest sign-in and the customized frontend, which registers the Scaffolder, Kubernetes, and Notifications plugins. Guest access is not authentication; keep the service on a trusted LAN. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
 
+The frontend provides a Web Crypto `getRandomValues`-based `randomUUID` fallback because the current HTTP origin is not a secure context. This enables Search in the lab browser but does not encrypt traffic; configure HTTPS before exposing Backstage beyond the trusted LAN.
+
 ### Custom Backstage frontend image
 
 The standalone Backstage app and its image workflow live in `pioneershahid/platform-engineering-lab-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-engineering-lab-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.

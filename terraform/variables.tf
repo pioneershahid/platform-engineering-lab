@@ -25,7 +25,7 @@ variable "vm_cores" {
 variable "vm_memory_mib" {
   description = "VM memory in MiB."
   type        = number
-  default     = 8192
+  default     = 12288
 }
 
 variable "vm_disk_gib" {

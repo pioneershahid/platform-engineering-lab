@@ -24,8 +24,6 @@ spec:
             - /app/app-config.yaml
             - --config
             - /app/app-config.production.yaml
-            - --config
-            - /app/app-config-from-configmap.yaml
           appConfig:
             catalog:
               rules:
@@ -62,17 +60,6 @@ spec:
               value: http://backstage.platform.home.arpa
             - name: BACKSTAGE_BACKEND_BASE_URL
               value: http://backstage.platform.home.arpa
-            - name: POSTGRES_HOST
-              value: backstage-postgresql
-            - name: POSTGRES_PORT
-              value: "5432"
-            - name: POSTGRES_USER
-              value: backstage
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: backstage-postgresql
-                  key: user-password
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:

@@ -1,0 +1,100 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: deploy-k8s-app
+  title: Deploy Kubernetes Application (GitOps)
+  description: Deploy a containerized app (Deployment, Service, Ingress, and Argo CD Application) to k3s-lab via a GitOps pull request.
+  tags:
+    - recommended
+    - kubernetes
+    - gitops
+spec:
+  owner: group:platform-team
+  type: service
+  parameters:
+    - title: Application details
+      required:
+        - name
+        - description
+        - image
+        - port
+        - replicas
+      properties:
+        name:
+          title: Application name
+          type: string
+          pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          description: Lowercase DNS-compatible name used for the Deployment, Service, Ingress host, and Kubernetes namespace.
+        description:
+          title: Description
+          type: string
+          description: Short description shown in the Backstage software catalog.
+        image:
+          title: Container image
+          type: string
+          default: nginx:1.29
+          description: Container image with tag (e.g. nginx:1.29 or ghcr.io/org/app:v1.0.0).
+        port:
+          title: Container port
+          type: integer
+          default: 80
+          description: Port exposed by the container.
+        replicas:
+          title: Replicas
+          type: integer
+          default: 1
+          minimum: 1
+          maximum: 5
+    - title: Ownership
+      required:
+        - owner
+      properties:
+        owner:
+          title: Owner
+          type: string
+          default: group:platform-team
+          ui:field: OwnerPicker
+          ui:options:
+            allowedKinds:
+              - Group
+  steps:
+    - id: render-manifests
+      name: Render Kubernetes manifests
+      action: fetch:template
+      input:
+        url: ./skeleton/app
+        targetPath: gitops/applications/${{ parameters.name }}
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          image: ${{ parameters.image }}
+          port: ${{ parameters.port }}
+          replicas: ${{ parameters.replicas }}
+          owner: ${{ parameters.owner }}
+
+    - id: render-argocd
+      name: Render Argo CD Application
+      action: fetch:template
+      input:
+        url: ./skeleton/argocd
+        targetPath: gitops/argocd/apps
+        values:
+          name: ${{ parameters.name }}
+
+    - id: open-pr
+      name: Open GitOps pull request
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=pioneershahid&repo=platform-engineering-lab
+        branchName: backstage/${{ parameters.name }}
+        targetBranchName: main
+        title: "feat(gitops): deploy ${{ parameters.name }}"
+        description: |
+          Deploys **${{ parameters.name }}** (${{ parameters.image }}) via Argo CD.
+
+          - `gitops/applications/${{ parameters.name }}/` (Deployment, Service, Ingress, Kustomization)
+          - `gitops/argocd/apps/${{ parameters.name }}.yaml`
+  output:
+    links:
+      - title: View GitOps Pull Request
+        url: ${{ steps['open-pr'].output.remoteUrl }}

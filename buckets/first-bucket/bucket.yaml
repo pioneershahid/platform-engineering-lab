@@ -1,0 +1,45 @@
+apiVersion: s3.aws.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: first-bucket
+  annotations:
+    crossplane.io/external-name: first-bucket
+  labels:
+    owner: platform-team
+    managed-by: backstage
+spec:
+  forProvider:
+    region: eu-west-1
+  providerConfigRef:
+    name: default
+---
+apiVersion: s3.aws.upbound.io/v1beta1
+kind: BucketPublicAccessBlock
+metadata:
+  name: first-bucket
+spec:
+  forProvider:
+    region: eu-west-1
+    bucketRef:
+      name: first-bucket
+    blockPublicAcls: true
+    blockPublicPolicy: true
+    ignorePublicAcls: true
+    restrictPublicBuckets: true
+  providerConfigRef:
+    name: default
+
+---
+apiVersion: s3.aws.upbound.io/v1beta1
+kind: BucketVersioning
+metadata:
+  name: first-bucket
+spec:
+  forProvider:
+    region: eu-west-1
+    bucketRef:
+      name: first-bucket
+    versioningConfiguration:
+      - status: Enabled
+  providerConfigRef:
+    name: default

@@ -24,7 +24,7 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
 - **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
-Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. The existing API-service template stays available. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
+Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Catalog entities, app configuration, and Scaffolder templates are owned by the Backstage repo. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
 ## Repository layout
 
@@ -39,7 +39,7 @@ platform-apis/
 terraform/                    Proxmox VMs and K3s bootstrap
 ```
 
-Backstage source, catalog entity, software templates, and image workflow are maintained in the separate `platform-backstage` repository. The chart values, image digest, runtime secrets, RBAC, and catalog URLs remain managed here in `gitops/argocd/apps/backstage.yaml`.
+Backstage source, application configuration, catalog entities, Scaffolder templates/skeletons, and the image workflow are maintained in `platform-backstage`. This repository owns the Argo CD/Helm deployment, image tag and digest, runtime secret references, PostgreSQL, ServiceAccount, and Kubernetes RBAC. Backstage-specific catalog, auth, CSP, and plugin configuration stays in the app repo; the chart does not embed a second copy of `appConfig`.
 
 ## Provisioning
 
@@ -185,7 +185,9 @@ Keep the CRD in place during future Argo CD upgrades. Confirm the ApplicationSet
 
 ## Backstage catalog, Kubernetes integration, and Golden Path
 
-The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. It registers the platform group and Backstage component from `pioneershahid/platform-backstage/catalog-info.yaml`, plus the API-service template in that repository. The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
+The Backstage app repo owns `app-config.yaml`, `app-config.production.yaml`, `catalog-info.yaml`, example entities, and the `Deploy Kubernetes Application (GitOps)` Scaffolder template. Production config points to the catalog and template files in the app repo. `gitops/argocd/apps/backstage.yaml` owns the Helm release, pinned image, runtime environment, PostgreSQL, ServiceAccount, and cluster RBAC; it does not duplicate Backstage `appConfig`.
+
+The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
 
 The Kubernetes page is entity-linked, not a cluster-wide workload list. To add a workload, opt its Deployment into catalog ingestion and give the pod template a matching Kubernetes ID. `kubernetesIngestor.defaultOwner` takes the group name only (`platform-team`); the provider adds the `group:default/` reference prefix. The Nginx demo is configured as an example:
 
@@ -225,9 +227,9 @@ trap - EXIT
 
 The PostgreSQL chart stores data in a 5 GiB `local-path` PVC on `platform-control-plane`. This survives container and pod replacement, but it is node-local: it does not protect data from losing/recreating that VM. Back up the database before treating the catalog as important, and migrate to replicated/remote storage before production use.
 
-The template creates a public GitHub repository, dispatches its initial GitHub Actions workflow, registers the component in Backstage, and generates Kubernetes manifests plus an Argo CD `Application`. The workflow builds a container, publishes it to GHCR under its commit SHA, then commits that image reference to `k8s/deployment.yaml`. The generated `argocd/application.yaml` is **not** automatically discovered by the platform root Application; apply it once as described below.
+The template asks for an app name, description, image, port, replica count, and owner. It renders Kubernetes manifests under `gitops/applications/<name>` and an Argo CD `Application` under `gitops/argocd/apps`, then opens a pull request against this platform repo. After review and merge, the root Argo CD Application discovers the new child Application and reconciles it. The template does not create an app repository or build an image; the application image must already exist and be pullable by the cluster.
 
-GitHub publishing requires a dedicated, expiring credential with permission to create a public repository under the selected owner, write the generated files/workflow, and dispatch the workflow. Create it from GitHub **Settings → Developer settings → Personal access tokens**; organization-owned repositories may require owner approval. Use the narrowest permissions your GitHub account allows. Never put the token in Git, a Terraform variable, or a command-line literal. This is separate from the per-repository Actions `GITHUB_TOKEN`, which the generated workflow uses to publish its image and commit the image reference; Backstage's credential does not need GHCR package-publish access. The live cluster currently has `backstage-github`; if you need to create or rotate it, use a private SSH session on the K3s server and pass the token through a protected temporary file rather than `--from-literal`. Verify presence without reading the Secret value using `sudo kubectl get secret backstage-github -n backstage`.
+GitHub publishing requires a dedicated, expiring credential with permission to create branches and pull requests in `platform-engineering-lab`. Scope a fine-grained token to that repository and the minimum contents/pull-request permissions. Never put the token in Git, Terraform variables, or command-line literals. The live cluster currently has `backstage-github`; if you need to create or rotate it, use a private SSH session on the K3s server and pass the token through a protected temporary file rather than `--from-literal`. Verify presence without reading the Secret value using `sudo kubectl get secret backstage-github -n backstage`.
 
 ```shell
 set -euo pipefail
@@ -248,19 +250,15 @@ sudo kubectl rollout restart deployment/backstage -n backstage
 sudo kubectl rollout status deployment/backstage -n backstage
 ```
 
-In Backstage, open **Create** → **Create an API service**, enter a lowercase DNS-compatible name, description, GitHub owner, and catalog owner, then run the template. Follow the task output to the new repository and confirm its `build-publish.yaml` Actions run succeeds. Make the generated GHCR package public after its first successful run so K3s can pull it without registry credentials.
-
-Apply the generated application once from the server (replace the owner and service name with the values you entered):
+In Backstage, open **Create** → **Deploy Kubernetes Application (GitOps)**. Use a lowercase DNS-compatible name and an image that is already available to the cluster. Review the generated pull request before merging it. After merge, check the child Application and workload:
 
 ```shell
-OWNER=pioneershahid
 SERVICE=my-api
-sudo kubectl apply -f "https://raw.githubusercontent.com/${OWNER}/${SERVICE}/main/argocd/application.yaml"
 sudo kubectl get application "$SERVICE" -n argocd
 sudo kubectl get pods,svc,ingress -n "$SERVICE"
 ```
 
-Wait for the Argo CD Application to become `Synced` and `Healthy`, and the pod to become Ready. The starter deployment has health probes and Backstage Kubernetes labels, but it does not yet emit application metrics or traces. Its hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS/hosts-file entry pointing to the Traefik address.
+Wait for the Argo CD Application to become `Synced` and `Healthy`, then confirm the pod is Ready. The template adds Backstage Kubernetes labels but does not yet add application health probes, metrics, or traces. Its hostname is `<service-name>.platform.home.arpa`; add a corresponding LAN DNS/hosts-file entry pointing to the Traefik address.
 
 Backstage uses guest sign-in and the customized frontend, which registers the Scaffolder, Kubernetes, and Notifications plugins. Guest access is not authentication; keep the service on a trusted LAN. Select and configure an organizational identity provider before sharing this portal or storing sensitive data.
 
@@ -270,7 +268,7 @@ The frontend provides a Web Crypto `getRandomValues`-based `randomUUID` fallback
 
 The standalone Backstage app and its image workflow live in `pioneershahid/platform-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.
 
-The custom backend reads its public URLs and PostgreSQL connection from chart-provided environment variables. Its production config intentionally does not define catalog locations, so it preserves the platform catalog and template configured in the Helm values. Both the API-service template and generated Crossplane claim pull requests use the `backstage-github` Secret described above. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
+The production app config reads public URLs and the PostgreSQL connection from environment variables provided by the chart. Its static catalog locations point to the Backstage repo; changes to app configuration require a new image, while edits to catalog/template source files are read from the repo. Crossplane-generated claim pull requests and the GitOps application template use the `backstage-github` Secret. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
 
 ## One-time Floci credentials
 
@@ -317,6 +315,20 @@ kubectl describe externalsecret demo-secret -n default
 
 The last live check found the `secret/demo` path missing from Vault after the dev-mode pod restarted. Re-run the `vault kv put` command after any Vault restart, then wait for `ExternalSecret/demo-secret` to report `Ready=True` before treating the consumer as a successful test. A previously-created Kubernetes Secret may remain even while the latest ESO refresh is failing. This is only a smoke test; replace dev-mode Vault, static token auth, and ephemeral storage before handling any real secrets.
 
+## Five-step developer-platform model
+
+The [five-step guide](https://devopstoolkit.live/internal-developer-platforms/from-zero-to-fully-operational-developer-platform-in-5-steps/) describes APIs, state management, one-shot workflows, access control/policies, and an optional user interface. This lab maps to that model as follows:
+
+| Step | Current implementation | Status / next action |
+| --- | --- | --- |
+| API | Crossplane `XBucket` XRD | Working against Floci only; this does not provision real AWS. |
+| State management | Argo CD reconciles Git; Crossplane reconciles claims | Present; verify each path end to end. |
+| Workflows | Backstage opens reviewed GitOps PRs; GitHub Actions builds the Backstage image | Present; complete the Golden Path test below. |
+| Access and policies | Backstage has read-only Kubernetes RBAC; the XRD schema validates fields | No dedicated admission-policy layer is deployed. Define concrete constraints before adding one. |
+| Optional UI | Backstage portal and Argo CD status UI | Present for the trusted LAN; guest auth is not production authentication. |
+
+Prefer the API and GitOps reconciliation as the enforcement/source-of-truth layers. Backstage validation improves user experience but does not replace cluster-side authorization or policy.
+
 ## Build order and next platform work
 
 The cluster is a working lab foundation, not yet a complete or production-ready IDP. The following order addresses the current failures first and then completes the developer path:
@@ -327,9 +339,9 @@ The cluster is a working lab foundation, not yet a complete or production-ready 
 4. **Secure the portal.** Replace guest auth with an organizational identity provider, use trusted HTTPS, and define ownership and access boundaries before sharing it beyond the private lab network.
 5. **Finish observability.** Route application OTLP telemetry to useful backends and dashboards. The collector currently uses `debug` exporters; nginx's Prometheus exporter is the only application-level metric path demonstrated so far.
 6. **Expand platform APIs.** Implement and test `XApplication` and `XEnvironment`; then design `XDatabase` only after choosing and validating a real backend. Do not claim Floci provides RDS unless its required APIs are confirmed. The current working Crossplane abstraction is `XBucket` against Floci.
-7. **Add durability and operations.** Back up PostgreSQL and Terraform state, plan K3s/Argo CD/provider upgrades, define resource quotas and policies for generated namespaces, and test recovery from VM or node loss.
+7. **Add durability and operations.** Back up PostgreSQL and Terraform state, plan K3s/Argo CD/provider upgrades, define and test admission policies for platform claims and generated workloads (none are deployed today), and test recovery from VM or node loss.
 
-The intended end-to-end developer flow is: **Backstage template → GitHub repository and Actions image build → GitOps Application → K3s workload → catalog/Kubernetes visibility → application telemetry and secrets**. Today, the repository/template, Backstage plugins, Kubernetes read-only integration, PostgreSQL, Crossplane `XBucket`, and basic nginx monitoring are present. The live blockers and incomplete stages above must be resolved before calling the IDP fully working.
+The intended end-to-end developer flow is: **Backstage template → reviewed GitOps pull request → Argo CD Application → K3s workload → catalog/Kubernetes visibility → application telemetry and secrets**. The template currently generates deployment manifests and an Argo CD Application in this repository; it does not create an app repository or build an image. The Crossplane `XBucket` API and generated request flow are separate. Verify both flows end to end before calling the IDP fully working.
 
 ## Security and lifecycle
 

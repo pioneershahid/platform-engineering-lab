@@ -73,7 +73,7 @@ spec:
             crossplane:
               enablePermissions: false
             kubernetesIngestor:
-              defaultOwner: group:default/platform-team
+              defaultOwner: platform-team
               ingestAPIsAsCRDs: false
               allowedClusterNames:
                 - k3s-lab

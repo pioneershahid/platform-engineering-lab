@@ -24,7 +24,7 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
 - **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
-Backstage runs a custom image built from the separate [platform-engineering-lab-backstage](https://github.com/pioneershahid/platform-engineering-lab-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. The existing API-service template stays available. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
+Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. The existing API-service template stays available. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
 ## Repository layout
 
@@ -39,7 +39,7 @@ platform-apis/
 terraform/                    Proxmox VMs and K3s bootstrap
 ```
 
-Backstage source, catalog entity, software templates, and image workflow are maintained in the separate `platform-engineering-lab-backstage` repository. The chart values, image digest, runtime secrets, RBAC, and catalog URLs remain managed here in `gitops/argocd/apps/backstage.yaml`.
+Backstage source, catalog entity, software templates, and image workflow are maintained in the separate `platform-backstage` repository. The chart values, image digest, runtime secrets, RBAC, and catalog URLs remain managed here in `gitops/argocd/apps/backstage.yaml`.
 
 ## Provisioning
 
@@ -185,7 +185,7 @@ Keep the CRD in place during future Argo CD upgrades. Confirm the ApplicationSet
 
 ## Backstage catalog, Kubernetes integration, and Golden Path
 
-The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. It registers the platform group and Backstage component from `pioneershahid/platform-engineering-lab-backstage/catalog-info.yaml`, plus the API-service template in that repository. The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
+The Backstage chart is configured from `gitops/argocd/apps/backstage.yaml`. It registers the platform group and Backstage component from `pioneershahid/platform-backstage/catalog-info.yaml`, plus the API-service template in that repository. The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
 
 The Kubernetes page is entity-linked, not a cluster-wide workload list. To add a workload, opt its Deployment into catalog ingestion and give the pod template a matching Kubernetes ID. `kubernetesIngestor.defaultOwner` takes the group name only (`platform-team`); the provider adds the `group:default/` reference prefix. The Nginx demo is configured as an example:
 
@@ -268,7 +268,7 @@ The frontend provides a Web Crypto `getRandomValues`-based `randomUUID` fallback
 
 ### Custom Backstage frontend image
 
-The standalone Backstage app and its image workflow live in `pioneershahid/platform-engineering-lab-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-engineering-lab-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.
+The standalone Backstage app and its image workflow live in `pioneershahid/platform-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.
 
 The custom backend reads its public URLs and PostgreSQL connection from chart-provided environment variables. Its production config intentionally does not define catalog locations, so it preserves the platform catalog and template configured in the Helm values. Both the API-service template and generated Crossplane claim pull requests use the `backstage-github` Secret described above. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
 

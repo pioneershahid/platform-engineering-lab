@@ -112,7 +112,7 @@ resource "proxmox_virtual_environment_vm" "worker" {
   description = "Minimum-resource K3s agent for the platform cluster."
   node_name   = var.node_name
   vm_id       = var.worker_vm_id
-  tags        = ["terraform", "platform", "k3s", "worker"]
+  tags        = ["platform", "k3s", "worker"]
   boot_order  = ["scsi0"]
 
   agent {

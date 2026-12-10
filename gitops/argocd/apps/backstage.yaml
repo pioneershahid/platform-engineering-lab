@@ -16,7 +16,7 @@ spec:
           replicas: 1
           image:
             registry: ghcr.io
-            repository: pioneershahid/platform-engineering-lab-backstage-app
+            repository: pioneershahid/platform-backstage-app
             tag: sha-ff50f9fe60146d0efe22c14b636cbd99953fbb66
             digest: sha256:f17bcb2805b39a4ac7c92607e64344d76da68e755ece5f7748bfd9512eedd8c6
           appConfig:
@@ -109,9 +109,9 @@ spec:
                 - allow: [Component, Group, Template, API, Resource]
               locations:
                 - type: url
-                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab-backstage/main/catalog-info.yaml
+                  target: https://raw.githubusercontent.com/pioneershahid/platform-backstage/main/catalog-info.yaml
                 - type: url
-                  target: https://raw.githubusercontent.com/pioneershahid/platform-engineering-lab-backstage/main/templates/node-service/template.yaml
+                  target: https://raw.githubusercontent.com/pioneershahid/platform-backstage/main/templates/node-service/template.yaml
             auth:
               environment: development
               providers:

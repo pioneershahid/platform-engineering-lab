@@ -10,19 +10,19 @@ Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneers
 | --- | --- |
 | Proxmox node | `VFIEVOX3` at `192.168.1.35` |
 | K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 12 GiB RAM, 60 GiB disk |
-| K3s agent | VM `901`, `platform-worker-1`, Ubuntu 24.04, 2 vCPU, 2 GiB RAM, 30 GiB disk |
+| K3s agent on a separate  pc at 192.168.1.60| VM `901`, `platform-worker-1`, Ubuntu 24.04, ?? vCPU, 8 GiB RAM, 30 GiB disk |
 | VM network | `vmbr0`, DHCP by default |
 | Floci | `192.168.1.33:4566` |
 
 Terraform creates both nodes; the agent joins the server using a generated K3s token. Worker bootstrap uses K3s `--with-node-id` so a recreated VM registers with a unique Kubernetes node name rather than conflicting with a stale node password. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
 
-At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB available memory, with about 249 GiB free on `local-lvm`. The two VMs allocate 12 GiB RAM and 90 GiB disk combined, leaving little host memory headroom for existing VMs and Proxmox itself. Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
+Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
 
 ## What's managed
 
-- **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server and agent VMs.
+- **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server. for worker - it was installed manually and added (better way?).
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
-- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and Backstage with PostgreSQL.
+- **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket`, xdatabase, xqueue and xapplicatoin API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
 Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Catalog entities, app configuration, and Scaffolder templates are owned by the Backstage repo. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
@@ -138,7 +138,7 @@ These HTTP endpoints are for a trusted private LAN only. Do not forward them to 
 
 Point-in-time check from the K3s server on **2026-12-09**; always recheck before applying changes:
 
-- Both K3s nodes are `Ready` (`192.168.1.89` server, `192.168.1.23` worker). Backstage and its PostgreSQL pod are Ready; the `backstage-github` Secret exists in the cluster and is not stored in Git.
+- Both K3s nodes are `Ready` (`192.168.1.89` server, `192.168.1.60` worker). Backstage and its PostgreSQL pod are Ready; the `backstage-github` Secret exists in the cluster and is not stored in Git.
 - Backstage, Crossplane, monitoring, nginx, and most other Argo CD Applications are `Synced` and `Healthy`.
 - **Argo CD ApplicationSet is currently unhealthy:** its controller is in `CrashLoopBackOff`, and its logs report that the `ApplicationSet` kind has no REST mapping. The `applicationsets.argoproj.io` CRD is absent. Restarting the controller without restoring the CRD is not a root-cause fix.
 - **Vault-to-ESO demo is currently unhealthy:** the `SecretStore` is Ready, but `ExternalSecret/demo-secret` is not Ready and reports `could not get secret data from provider`. Vault no longer has the `secret/demo` path. Vault is in dev mode and loses its data when its pod restarts.

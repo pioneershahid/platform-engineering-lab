@@ -8,6 +8,34 @@ sudo kubectl -n argocd get applications
 sudo kubectl -n backstage get deploy,statefulset,pods,pvc
 ```
 
+## Recover Backstage PostgreSQL scheduling
+
+`backstage-postgresql-0` uses PVC `data-backstage-postgresql-0`. The bound `local-path` PV has node affinity for `platform-control-plane`. The worker cannot host that volume. The control-plane taint is `CriticalAddonsOnly=true:NoExecute`, so PostgreSQL needs the exact matching toleration defined under `postgresql.primary.tolerations` in the [Backstage Application](../gitops/argocd/apps/backstage.yaml). Leave the PVC bound to that node. Its PV reclaim policy is `Delete`.
+
+After the scheduling change reaches platform `main` and Argo CD reconciles it, check the existing database and portal before promoting a new image.
+
+```bash
+sudo kubectl -n argocd get application platform-root backstage
+sudo kubectl -n backstage rollout status statefulset/backstage-postgresql --timeout=180s
+sudo kubectl -n backstage get pod backstage-postgresql-0 -o wide
+sudo kubectl -n backstage get pvc data-backstage-postgresql-0
+sudo kubectl -n backstage rollout status deployment/backstage --timeout=180s
+curl --fail --silent --show-error http://backstage.platform.home.arpa/.backstage/health/v1/readiness
+```
+
+If the Pod schedules but does not become Ready, check its new events and storage access before changing the image. Verify a backup while the database is healthy.
+
+## Retire the obsolete test application
+
+The old `test-app` Application has no resources finalizer, and its Git path was missing while three tracked resources still ran. Retire it in two separate GitOps changes. First, restore an empty Kustomize source at `gitops/applications/test-app` and set `allowEmpty: true` only on `test-app`. Wait for that Application to reach Synced and verify its three tracked resources have been pruned.
+
+```bash
+sudo kubectl -n argocd get application test-app -o jsonpath='{.status.sync.status}{" "}{.status.sync.revision}{"\n"}'
+sudo kubectl -n test-app get deployment/test-app service/test-app ingress/test-app --ignore-not-found
+```
+
+Proceed when the revision matches the first retirement change and the second command has no output. In the next GitOps change remove the empty source and the Application manifest. Confirm that `platform-root` is Synced and that `sudo kubectl -n argocd get application test-app --ignore-not-found` returns no resource. Leave the namespace in place. If the workload is ever needed again, recover its reviewed manifests from Git history and restore them together with the Application.
+
 ## Promote or roll back the Backstage image
 
 The app repository's **Build and publish Backstage** GitHub Actions workflow publishes `ghcr.io/pioneershahid/platform-backstage-app` with a `sha-<commit>` tag and reports the digest. For an approved promotion, change both the tag and digest in [the Backstage Application](../gitops/argocd/apps/backstage.yaml), review the PR, and merge it into the platform repo's `main`. The Helm source revision `2.12.0` is the chart version. Argo CD picks up the image values through `platform-root`.

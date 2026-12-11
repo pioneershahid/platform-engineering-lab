@@ -1,13 +1,14 @@
-# Platform Engineering Lab operations
+# Platform Engineering Lab
 
-- [Lab architecture and application delivery](https://github.com/pioneershahid/platform-backstage/blob/main/docs/architecture.md) for the system map, ownership and onboarding.
-- [Portal and platform API design](portal-api-design.md) for the Floci verification, original API drafts, and their release prerequisites.
-- [Add or change a platform API](platform-engineer-guide.md) for XRD review, composition checks, and generated form verification.
-- [Argo CD ownership and portal status](argocd-portal-status.md) for the live aws-buckets manifest, prune review, and read-only integration.
-- [Kyverno audit policies](kyverno-audit.md) for the separate installation proposal and initial validation rules.
-- [PostgreSQL backup CronJob design](postgresql-backup-cronjob.md) for a suspended draft and restore checks.
-- [Portfolio delivery example](portfolio-delivery.md) for a live build, GHCR digest and GitOps review.
-- [K3s operations runbook](k3s-operations.md) for deployment, rollback, database recovery, and troubleshooting.
-- [Developer guide](https://github.com/pioneershahid/platform-backstage/blob/main/docs/developer-guide.md), [catalog reference](https://github.com/pioneershahid/platform-backstage/blob/main/docs/catalog-and-plugins.md), and [request editing](https://github.com/pioneershahid/platform-backstage/blob/main/docs/edit-a-request.md) in the app repository.
+- [Architecture and delivery](architecture.md) for the system map, ownership and onboarding.
+- [Request status](status-vs-request.md) compares the lab with the original scope.
+- [Developer guide](developer-guide.md) for the existing image deployment template and the request catalog.
+- [Edit an existing request](edit-a-request.md) for a reviewed change to a submitted manifest.
+- [Catalog and plugin reference](catalog-and-plugins.md) for ownership, workload discovery, and the Kubernetes views.
+- [API walkthroughs](developer-guide.md#platform-api-walkthroughs) for XBucket, XQueue, XDatabase, and XApplication.
+- [Creating a bucket manually](creating-a-bucket-manually.md) for the raw Bucket reference.
+- [TechDocs CI and manual publishing](techdocs-publishing.md) for building and publishing these pages.
+- [Kubernetes configuration comparison](kubernetes-config-comparison.md) for the differences between the lab and workshop.
+- [Platform engineering guides](https://github.com/pioneershahid/platform-engineering-lab/tree/main/docs) for the API designs, release steps, and K3s runbook.
 
-The Backstage guide links target that repository's main branch.
+Cross-repository links point to GitHub main and reflect the guides after their branches are reviewed and published.

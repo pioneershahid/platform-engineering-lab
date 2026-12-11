@@ -1,0 +1,246 @@
+# Application delivery for GitHub Actions. Changes affect every caller using this workflow.
+name: Reusable application delivery
+
+on:
+  workflow_call:
+    inputs:
+      application:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      container:
+        default: app
+        type: string
+      port:
+        default: 80
+        type: number
+      dockerfile:
+        default: Dockerfile
+        type: string
+      build-args:
+        default: ''
+        type: string
+      open-gitops-pr:
+        description: Open the cross-repository promotion PR after publishing
+        default: true
+        type: boolean
+      dry-run:
+        default: true
+        type: boolean
+    secrets:
+      GITOPS_PR_TOKEN:
+        required: false
+    outputs:
+      image:
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        value: ${{ jobs.build.outputs.digest }}
+      pull-request:
+        value: ${{ jobs.gitops.outputs.pull-request }}
+
+concurrency:
+  group: delivery-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Lint and test checked-out source
+        run: |
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then git diff --check HEAD^ HEAD; fi
+          if [[ -f .github/scripts/check.sh ]]; then
+            bash .github/scripts/check.sh
+          elif [[ -f package-lock.json ]]; then
+            npm ci
+            npm run lint --if-present
+            npm test --if-present
+          elif [[ -f composer.json ]]; then
+            docker run --rm -v "$PWD:/source:ro" -w /source php:8.2-cli \
+              sh -ec 'find . -type d \( -name .git -o -name vendor \) -prune -o -type f -name "*.php" -print0 | xargs -0 -r -n 1 php -l'
+          fi
+      - name: Compute the caller repository tag
+        id: tag
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$image:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
+          tags: ${{ steps.tag.outputs.tag }}
+          load: true
+          push: false
+      - name: Smoke test the exact local image over HTTP
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PORT: ${{ inputs.port }}
+        run: |
+          [[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT > 0 && PORT <= 65535 ))
+          cid=$(docker run -d --rm -p "127.0.0.1::${PORT}" "$TAG")
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          socket=$(docker port "$cid" "${PORT}/tcp" | head -n 1)
+          [[ "$socket" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          for attempt in {1..20}; do
+            if curl --fail --silent --max-time 3 "http://$socket/" -o /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "The image did not serve HTTP on container port $PORT" >&2
+          exit 1
+      - uses: docker/login-action@v3
+        if: ${{ !inputs.dry-run && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image to GHCR and capture its digest
+        id: push
+        if: ${{ !inputs.dry-run && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -o pipefail
+          run_log="$RUNNER_TEMP/ghcr-push.log"
+          docker push "$TAG" | tee "$run_log"
+          digest=$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}).*$/\1/p' "$run_log")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Image: `%s@%s`\n' "${TAG%:sha-*}" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+  gitops:
+    needs: build
+    if: inputs.open-gitops-pr && needs.build.outputs.digest != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pull-request: ${{ steps.pr.outputs.url }}
+    steps:
+      - name: Require the scoped GitOps token
+        env:
+          GITOPS_TOKEN: ${{ secrets.GITOPS_PR_TOKEN }}
+        run: |
+          if [[ -z "$GITOPS_TOKEN" ]]; then
+            echo 'Supply GITOPS_PR_TOKEN with Contents and Pull requests write on platform-engineering-lab.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: pioneershahid/platform-engineering-lab
+          ref: main
+          path: gitops
+          fetch-depth: 0
+          token: ${{ secrets.GITOPS_PR_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Pin the approved application manifest to the published digest
+        id: edit
+        env:
+          APPLICATION: ${{ inputs.application }}
+          TARGET: ${{ inputs.target }}
+          CONTAINER: ${{ inputs.container }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/image-yaml" --no-save --no-package-lock --ignore-scripts yaml@2.8.2
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const yaml = require(path.join(process.env.RUNNER_TEMP, 'image-yaml/node_modules/yaml'));
+          const { APPLICATION, TARGET, CONTAINER, IMAGE, DIGEST, GITHUB_OUTPUT } = process.env;
+          if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(APPLICATION)) throw Error('Invalid application name');
+          if (!/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9._-]+$/.test(IMAGE) || !/^sha256:[0-9a-f]{64}$/.test(DIGEST)) throw Error('Expected a GHCR image and an immutable digest');
+          const root = fs.realpathSync('gitops');
+          const paths = {
+            deployment: ['gitops/applications/' + APPLICATION + '/deployment.yaml', 'apps/v1', 'Deployment'],
+            xapplication: ['platform-apis/xapplication/claim/' + APPLICATION + '.yaml', 'platform.io/v1alpha1', 'XApplication'],
+          };
+          const target = Object.hasOwn(paths, TARGET) && paths[TARGET];
+          if (!target) throw Error('Unknown GitOps target');
+          const [relative, version, kind] = target;
+          const file = path.join(root, relative);
+          if (fs.realpathSync(file) !== file) throw Error('Unexpected symlink in manifest path');
+          const source = fs.readFileSync(file, 'utf8');
+          const doc = yaml.parseDocument(source);
+          if (doc.errors.length || doc.get('apiVersion') !== version || doc.get('kind') !== kind || doc.getIn(['metadata', 'name']) !== APPLICATION) throw Error('Manifest identity does not match');
+          let imagePath = ['spec', 'image'];
+          if (TARGET === 'deployment') {
+            const containersPath = ['spec', 'template', 'spec', 'containers'];
+            const containers = doc.getIn(containersPath)?.toJSON();
+            const matches = Array.isArray(containers) ? containers.flatMap((c, i) => c.name === CONTAINER ? [i] : []) : [];
+            if (matches.length !== 1) throw Error('Expected one named container');
+            imagePath = [...containersPath, matches[0], 'image'];
+          }
+          const scalar = doc.getIn(imagePath, true);
+          if (!yaml.isScalar(scalar) || typeof scalar.value !== 'string' || !scalar.range) throw Error('Expected an existing image scalar');
+          const pin = IMAGE + '@' + DIGEST;
+          if (scalar.value !== pin) {
+            const formats = { PLAIN: pin, QUOTE_SINGLE: "'" + pin + "'", QUOTE_DOUBLE: JSON.stringify(pin) };
+            const replacement = formats[scalar.type];
+            if (!replacement) throw Error('Expected a plain or quoted image scalar');
+            const [start, end] = scalar.range;
+            fs.writeFileSync(file, source.slice(0, start) + replacement + source.slice(end));
+          }
+          fs.appendFileSync(GITHUB_OUTPUT, 'manifest=' + relative + '\n');
+          NODE
+      - name: Reject stale source revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)
+          [[ "$head" == "$GITHUB_SHA" ]] || { echo 'A newer source commit is available' >&2; exit 1; }
+      - name: Open a GitOps review PR
+        id: pr
+        working-directory: gitops
+        env:
+          GH_TOKEN: ${{ secrets.GITOPS_PR_TOKEN }}
+          MANIFEST: ${{ steps.edit.outputs.manifest }}
+          APPLICATION: ${{ inputs.application }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          if git diff --quiet -- "$MANIFEST"; then exit 0; fi
+          git diff --check -- "$MANIFEST"
+          branch="delivery/$APPLICATION/$GITHUB_SHA"
+          repo=pioneershahid/platform-engineering-lab
+          url=$(gh pr list --repo "$repo" --base main --head "$branch" --state open --json url --jq '.[0].url // empty')
+          if [[ -z "$url" ]]; then
+            existing=$(git ls-remote --heads origin "refs/heads/$branch")
+            if [[ -n "$existing" ]]; then
+              git fetch --no-tags origin "refs/heads/$branch"
+              [[ "$(git diff --name-only HEAD...FETCH_HEAD)" == "$MANIFEST" ]]
+              git diff --exit-code FETCH_HEAD -- "$MANIFEST"
+            else
+              git switch -c "$branch"
+              git config user.name 'platform-delivery[bot]'
+              git config user.email 'platform-delivery[bot]@users.noreply.github.com'
+              git add -- "$MANIFEST"
+              git commit -m "delivery: pin $APPLICATION to $GITHUB_SHA"
+              git push origin "HEAD:refs/heads/$branch"
+            fi
+            body="$RUNNER_TEMP/delivery-pr.md"
+            printf 'Promote %s to `%s@%s`.\n\nSource: %s@%s\n\nAfter review and merge, Argo CD reconciles the digest. Revert this PR in Git to roll back.\n' \
+              "$APPLICATION" "$IMAGE" "$DIGEST" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$body"
+            url=$(gh pr create --repo "$repo" --base main --head "$branch" --title "Promote $APPLICATION image" --body-file "$body")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"

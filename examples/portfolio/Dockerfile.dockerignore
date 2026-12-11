@@ -1,0 +1,5 @@
+# Build-context allowlist for Docker. Changes affect which files can be copied into the example.
+**
+!examples/
+!examples/portfolio/
+!examples/portfolio/index.php

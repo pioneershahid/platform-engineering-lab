@@ -6,6 +6,7 @@
 - [Argo CD ownership and portal status](argocd-portal-status.md) for the live aws-buckets manifest, prune review, and read-only integration.
 - [Kyverno audit policies](kyverno-audit.md) for the separate installation proposal and initial validation rules.
 - [PostgreSQL backup CronJob design](postgresql-backup-cronjob.md) for a suspended draft and restore checks.
+- [Portfolio delivery example](portfolio-delivery.md) for a live build, GHCR digest and GitOps review.
 - [K3s operations runbook](k3s-operations.md) for deployment, rollback, database recovery, and troubleshooting.
 - [Developer guide](https://github.com/pioneershahid/platform-backstage/blob/main/docs/developer-guide.md), [catalog reference](https://github.com/pioneershahid/platform-backstage/blob/main/docs/catalog-and-plugins.md), and [request editing](https://github.com/pioneershahid/platform-backstage/blob/main/docs/edit-a-request.md) in the app repository.
 

@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-api-xdatabase
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+    targetRevision: main
+    path: platform-apis/xdatabase/definition
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

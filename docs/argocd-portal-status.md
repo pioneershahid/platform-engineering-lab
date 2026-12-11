@@ -44,40 +44,9 @@ A small Backstage backend module would read the `argoproj.io/v1alpha1` Applicati
 
 Proposed module config and Kubernetes RBAC below are design inputs. The module would define and validate these config keys. Extend the allowlist only when a new claim application is enabled.
 
-```yaml
-platformArgoStatus:
-  clusterName: k3s-lab
-  namespace: argocd
-  uiBaseUrl: http://argocd.platform.home.arpa
-  allowedApplications: [backstage, aws-buckets, platform-api-xbucket-claim]
-```
+Review the [proposed status module configuration](drafts/argocd-status-config.yaml).
 
-```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: backstage-argocd-status
-  namespace: argocd
-rules:
-  - apiGroups: [argoproj.io]
-    resources: [applications]
-    resourceNames: [backstage, aws-buckets, platform-api-xbucket-claim]
-    verbs: [get]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: backstage-argocd-status
-  namespace: argocd
-subjects:
-  - kind: ServiceAccount
-    name: backstage
-    namespace: backstage
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: backstage-argocd-status
-```
+Review the [namespace-scoped status RBAC](drafts/argocd-status-rbac.yaml).
 
 The existing Backstage ClusterRole already grants Application get/list/watch. A narrow Role does not remove that broader access. Before replacing the old rule, test what Ingestor Argo integration reads and adjust it separately if needed. Allow the status card after enabling real sign-in and a relevant Backstage access policy. This is separate from the current guest and allow-all settings.
 

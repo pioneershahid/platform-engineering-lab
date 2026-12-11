@@ -1,0 +1,51 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xqueue-floci
+spec:
+  compositeTypeRef:
+    apiVersion: platform.io/v1alpha1
+    kind: XQueue
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: queue
+            base:
+              apiVersion: sqs.aws.crossplane.io/v1beta1
+              kind: Queue
+              metadata:
+                labels:
+                  owner: platform-team
+                  platform.io/managed: "true"
+              spec:
+                deletionPolicy: Orphan
+                providerConfigRef:
+                  name: floci
+                forProvider:
+                  region: us-east-1
+                  fifoQueue: false
+                  visibilityTimeout: 30
+            patches:
+              - fromFieldPath: spec.name
+                toFieldPath: metadata.annotations[crossplane.io/external-name]
+                policy:
+                  fromFieldPath: Required
+              - fromFieldPath: metadata.annotations[terasky.backstage.io/owner]
+                toFieldPath: metadata.labels[owner]
+                transforms:
+                  - type: string
+                    string:
+                      type: Regexp
+                      regexp:
+                        match: '^([^:/]+:)?([^:/]+/)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$'
+                        group: 3
+              - fromFieldPath: spec.region
+                toFieldPath: spec.forProvider.region
+              - fromFieldPath: spec.visibilityTimeout
+                toFieldPath: spec.forProvider.visibilityTimeout

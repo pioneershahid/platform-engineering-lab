@@ -1,0 +1,14 @@
+apiVersion: platform.io/v1alpha1
+kind: XBucket
+metadata:
+  annotations:
+    terasky.backstage.io/source-info: '{"pushToGit":true,"gitBranch":"main","gitRepo":"github.com?owner=pioneershahid&repo=platform-engineering-lab","gitLayout":"custom","basePath":""}'
+    terasky.backstage.io/add-to-catalog: 'true'
+    terasky.backstage.io/owner: group:default/platform-team
+    terasky.backstage.io/source-file-url: https://github.com/pioneershahid/platform-engineering-lab/blob/main/platform-apis/xbucket/claim/probe-20261211130611463.yaml
+  name: probe-20261211130611463
+spec:
+  name: probe-20261211130611463
+  provider: aws
+  region: us-east-1
+  versioning: true

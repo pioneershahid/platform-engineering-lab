@@ -1,3 +1,4 @@
+# Provider and CLI constraints for Terraform. Changes affect which tool and provider versions initialize the lab.
 terraform {
   required_version = ">= 1.6.0"
 

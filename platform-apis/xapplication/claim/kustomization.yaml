@@ -1,0 +1,5 @@
+# Request inventory for Kustomize and Argo CD. Changes affect which requests sync and can be pruned.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - portfolio-cicd-demo.yaml

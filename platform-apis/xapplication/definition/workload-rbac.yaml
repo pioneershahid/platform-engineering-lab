@@ -1,0 +1,47 @@
+# Workload permissions for Crossplane. Changes affect which Kubernetes resources the composition can reconcile.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-apps
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: crossplane-platform-workloads
+  namespace: platform-apps
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: ['']
+    resources: [services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crossplane-platform-workloads
+  namespace: platform-apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crossplane-platform-workloads
+subjects:
+  - kind: ServiceAccount
+    name: crossplane
+    namespace: crossplane-system
+---
+# Read access for the Crossplane Ingress informer. Workload writes remain in the platform-apps Role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crossplane-platform-ingress-informer
+  labels:
+    rbac.crossplane.io/aggregate-to-crossplane: "true"
+rules:
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [list, watch]

@@ -1,3 +1,4 @@
+# Pipeline function package for Crossplane. Changes affect the function runtime available to compositions.
 apiVersion: pkg.crossplane.io/v1
 kind: Function
 metadata:

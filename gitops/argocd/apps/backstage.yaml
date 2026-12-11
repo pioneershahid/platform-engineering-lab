@@ -1,3 +1,4 @@
+# backstage reconciliation settings for Argo CD. Changes affect the source, destination or sync behavior of this Application.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -17,8 +18,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-backstage-app
-            tag: sha-a93bf5ac7c4038682fad3f6143490f49180f561b
-            digest: sha256:63ed83674cb57788a5da11f810d6dc327c358169f5381df5debc7459e1ef3552
+            tag: sha-7c9260c7be01a66f4e90e3ba08c5954d63d8243b
+            digest: sha256:91ffb7ea797356dcfc545325bc321a9f6c587c56f2094ecb09e70ee57bfefd40
           args:
             - --config
             - /app/app-config.yaml
@@ -153,6 +154,12 @@ spec:
               size: 5Gi
             nodeSelector:
               kubernetes.io/hostname: platform-control-plane
+            tolerations:
+              # The existing local-path volume is bound to the tainted control-plane node.
+              - key: CriticalAddonsOnly
+                operator: Equal
+                value: "true"
+                effect: NoExecute
             resources:
               requests:
                 cpu: 100m

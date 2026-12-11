@@ -1,0 +1,61 @@
+# xdatabase resource blueprint for Crossplane. Changes affect how existing and new requests reconcile.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xdatabase-floci
+spec:
+  compositeTypeRef:
+    apiVersion: platform.io/v1alpha1
+    kind: XDatabase
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: table
+            base:
+              apiVersion: dynamodb.aws.crossplane.io/v1alpha1
+              kind: Table
+              metadata:
+                labels:
+                  owner: platform-team
+                  platform.io/managed: "true"
+              spec:
+                deletionPolicy: Orphan
+                providerConfigRef:
+                  name: floci
+                forProvider:
+                  region: us-east-1
+                  billingMode: PAY_PER_REQUEST
+                  attributeDefinitions:
+                    - attributeName: id
+                      attributeType: S
+                  keySchema:
+                    - attributeName: id
+                      keyType: HASH
+            patches:
+              - fromFieldPath: spec.name
+                toFieldPath: metadata.annotations[crossplane.io/external-name]
+                policy:
+                  fromFieldPath: Required
+              - fromFieldPath: metadata.annotations[terasky.backstage.io/owner]
+                toFieldPath: metadata.labels[owner]
+                transforms:
+                  - type: string
+                    string:
+                      type: Regexp
+                      regexp:
+                        match: '^([^:/]+:)?([^:/]+/)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$'
+                        group: 3
+              - fromFieldPath: spec.region
+                toFieldPath: spec.forProvider.region
+              - fromFieldPath: spec.partitionKey
+                toFieldPath: spec.forProvider.attributeDefinitions[0].attributeName
+              - fromFieldPath: spec.partitionKey
+                toFieldPath: spec.forProvider.keySchema[0].attributeName
+              - fromFieldPath: spec.partitionKeyType
+                toFieldPath: spec.forProvider.attributeDefinitions[0].attributeType

@@ -1,0 +1,53 @@
+# xdatabase request schema for Crossplane and Backstage Ingestor. Changes affect API validation and the generated form.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xdatabases.platform.io
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/target-path: platform-apis/xdatabase/claim
+    terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Request an on-demand DynamoDB table on the Floci lab endpoint.
+spec:
+  scope: Cluster
+  group: platform.io
+  names:
+    kind: XDatabase
+    plural: xdatabases
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              x-kubernetes-validations:
+                - rule: self.name == oldSelf.name
+                  message: An existing table name cannot change.
+                - rule: self.partitionKey == oldSelf.partitionKey && self.partitionKeyType == oldSelf.partitionKeyType
+                  message: An existing table partition key and type cannot change.
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: External DynamoDB table name.
+                  minLength: 3
+                  maxLength: 63
+                  pattern: '^[a-z0-9][a-z0-9-]*$'
+                region:
+                  type: string
+                  enum: [us-east-1]
+                  default: us-east-1
+                partitionKey:
+                  type: string
+                  minLength: 1
+                  maxLength: 63
+                  pattern: '^[A-Za-z][A-Za-z0-9_]*$'
+                  default: id
+                partitionKeyType:
+                  type: string
+                  enum: [S, N]
+                  default: S

@@ -1,3 +1,4 @@
+# Suspended CronJob draft for PostgreSQL maintainers. Changes affect the proposed schedule, target and backup execution.
 # Review draft. This file is outside the Argo CD source paths.
 apiVersion: batch/v1
 kind: CronJob
@@ -53,11 +54,16 @@ spec:
                   umask 077
                   stamp=$(date -u +%Y%m%dT%H%M%SZ)
                   staging=$(mktemp -d "/backups/.partial.${stamp}.XXXXXX")
-                  trap 'rm -f -- "$staging/backstage.dump" "$staging/SHA256SUMS"; rmdir -- "$staging"' EXIT
-                  pg_dump --format=custom --file="$staging/backstage.dump"
-                  test -s "$staging/backstage.dump"
-                  pg_restore --list "$staging/backstage.dump" >/dev/null
-                  (cd "$staging" && sha256sum backstage.dump > SHA256SUMS)
+                  trap 'rm -f -- "$staging"/*.dump "$staging/SHA256SUMS"; rmdir -- "$staging"' EXIT
+                  databases=$(psql -v ON_ERROR_STOP=1 -Atc "SELECT datname FROM pg_database WHERE datdba=(SELECT oid FROM pg_roles WHERE rolname=current_user) AND datallowconn AND NOT datistemplate ORDER BY datname;")
+                  printf '%s\n' "$databases" | grep -Fxq backstage
+                  printf '%s\n' "$databases" | while IFS= read -r database; do
+                    printf '%s\n' "$database" | grep -Eq '^backstage(_plugin_[a-z0-9_-]+)?$'
+                    pg_dump --dbname="$database" --format=custom --file="$staging/$database.dump"
+                    test -s "$staging/$database.dump"
+                    pg_restore --list "$staging/$database.dump" >/dev/null
+                  done
+                  (cd "$staging" && sha256sum -- *.dump > SHA256SUMS)
                   mv -T -- "$staging" "/backups/backstage-$stamp"
                   trap - EXIT
               volumeMounts:

@@ -1,3 +1,4 @@
+# Input schema for Terraform. Changes affect accepted provisioning parameters and defaults.
 variable "node_name" {
   description = "Proxmox node that will host the platform VM."
   type        = string

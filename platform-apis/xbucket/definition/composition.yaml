@@ -1,3 +1,4 @@
+# xbucket resource blueprint for Crossplane. Changes affect how existing and new requests reconcile.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -11,28 +12,51 @@ spec:
     kind: XBucket
   mode: Pipeline
   pipeline:
-    - step: patch-and-transform
+    - step: render
       functionRef:
-        name: function-patch-and-transform
+        name: function-go-templating
       input:
-        apiVersion: pt.fn.crossplane.io/v1beta1
-        kind: Resources
-        resources:
-          - name: bucket
-            base:
-              apiVersion: s3.aws.crossplane.io/v1beta1
-              kind: Bucket
-              metadata:
-                annotations:
-                  crossplane.io/external-name: replace-me
-              spec:
-                deletionPolicy: Delete
-                forProvider:
-                  locationConstraint: us-east-1
-                providerConfigRef:
-                  name: floci
-            patches:
-              - fromFieldPath: spec.name
-                toFieldPath: metadata.annotations[crossplane.io/external-name]
-              - fromFieldPath: spec.region
-                toFieldPath: spec.forProvider.locationConstraint
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource -}}
+            {{- $ownerRef := "" -}}
+            {{- with $xr.metadata.annotations -}}
+              {{- $ownerRef = index . "terasky.backstage.io/owner" | default "group:default/platform-team" -}}
+            {{- end -}}
+            {{- $ownerRef = $ownerRef | default "group:default/platform-team" -}}
+            {{- $owner := regexReplaceAll "^([^:/]+:)?([^:/]+/)?" $ownerRef "" -}}
+            {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $owner) -}}
+              {{- fail "Owner must resolve to a lowercase Kubernetes label value" -}}
+            {{- end -}}
+            apiVersion: s3.aws.crossplane.io/v1beta1
+            kind: Bucket
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bucket
+                crossplane.io/external-name: {{ $xr.spec.name | quote }}
+              labels:
+                owner: {{ $owner | quote }}
+                platform.io/managed: "true"
+            spec:
+              deletionPolicy: Delete
+              providerConfigRef:
+                name: floci
+              forProvider:
+                # The CRD requires this field. v0.60.0 omits it from CreateBucket in us-east-1.
+                locationConstraint: {{ $xr.spec.region | default "us-east-1" | quote }}
+                acl: private
+                publicAccessBlockConfiguration:
+                  blockPublicAcls: true
+                  ignorePublicAcls: true
+                  blockPublicPolicy: true
+                  restrictPublicBuckets: true
+                {{- if $xr.spec.versioning }}
+                versioningConfiguration:
+                  status: Enabled
+                {{- end }}
+    - step: mark-ready
+      functionRef:
+        name: function-auto-ready

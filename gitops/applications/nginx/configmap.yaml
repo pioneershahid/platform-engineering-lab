@@ -1,3 +1,4 @@
+# Workload settings for Kubernetes and the nginx container. Changes affect the mounted application configuration.
 apiVersion: v1
 kind: ConfigMap
 metadata:

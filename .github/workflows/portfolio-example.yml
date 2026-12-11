@@ -1,0 +1,97 @@
+# Portfolio example pipeline for GitHub Actions. Changes affect the image build and the single example promotion PR.
+name: Portfolio example delivery
+on:
+  pull_request:
+    paths:
+      - 'examples/portfolio/**'
+      - '.github/workflows/portfolio-example.yml'
+      - '.github/scripts/check.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'examples/portfolio/**'
+      - '.github/workflows/portfolio-example.yml'
+      - '.github/scripts/check.sh'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and verify without publishing or opening a GitOps PR
+        type: boolean
+        default: true
+
+concurrency:
+  group: portfolio-example-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: pioneershahid/platform-backstage/.github/workflows/reusable-app-delivery.yml@2173f676361c509fdc062e2475154de344fe2387
+    with:
+      application: portfolio-cicd-demo
+      target: xapplication
+      port: 80
+      dockerfile: examples/portfolio/Dockerfile
+      build-args: PHP_IMAGE=php:8.2-apache
+      open-gitops-pr: false
+      dry-run: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+
+  promotion:
+    needs: image
+    if: needs.image.outputs.digest != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Propose the immutable image through GitOps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.image.outputs.image }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          [[ "$IMAGE" == ghcr.io/pioneershahid/platform-engineering-lab ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo 'A newer source commit is available'; exit 0; }
+
+          manifest=platform-apis/xapplication/claim/portfolio-cicd-demo.yaml
+          pin="$IMAGE@$DIGEST"
+          sed -i -E "s|^  image: [^[:space:]]+$|  image: $pin|" "$manifest"
+          grep -Fxq "  image: $pin" "$manifest"
+          if git diff --quiet -- "$manifest"; then exit 0; fi
+          git diff --check -- "$manifest"
+
+          branch="delivery/portfolio-cicd-demo/$GITHUB_SHA"
+          url=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+          if [[ -z "$url" ]]; then
+            if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+              git fetch --no-tags origin "refs/heads/$branch"
+              [[ "$(git diff --name-only HEAD...FETCH_HEAD)" == "$manifest" ]]
+              git diff --exit-code FETCH_HEAD -- "$manifest"
+            else
+              git switch -c "$branch"
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git add -- "$manifest"
+              git commit -m "delivery: pin portfolio example to $GITHUB_SHA"
+              git push origin "HEAD:refs/heads/$branch"
+            fi
+            body="$RUNNER_TEMP/portfolio-promotion.md"
+            {
+              printf 'Promote the portfolio example to `%s`.\n\n' "$pin"
+              printf 'Source commit: `%s`. Argo CD reconciles only after review and merge. Revert the promotion commit to roll back.\n' "$GITHUB_SHA"
+            } > "$body"
+            args=()
+            if ! docker buildx imagetools inspect "$pin" >/dev/null 2>&1; then
+              printf '\nBlocked until the GHCR package is anonymously pullable. Check public visibility before marking this PR ready.\n' >> "$body"
+              args+=(--draft)
+            fi
+            url=$(gh pr create --head "$branch" --base main --title 'Promote portfolio example image' --body-file "$body" "${args[@]}")
+          fi
+          printf 'GitOps review PR: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"

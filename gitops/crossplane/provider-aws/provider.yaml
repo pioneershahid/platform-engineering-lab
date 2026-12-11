@@ -1,3 +1,4 @@
+# AWS provider package for Crossplane. Changes affect installed managed resource types and controllers.
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:

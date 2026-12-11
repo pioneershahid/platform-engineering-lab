@@ -1,3 +1,4 @@
+# Root reconciliation configuration for Argo CD. Changes affect which child Applications Argo CD owns and can prune.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

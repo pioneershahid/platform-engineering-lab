@@ -1,3 +1,4 @@
+# Draft server configuration for Backstage maintainers. Changes affect proposed read-only Argo CD status access.
 # Review draft. Outside the active Argo CD source paths.
 platformArgoStatus:
   clusterName: k3s-lab

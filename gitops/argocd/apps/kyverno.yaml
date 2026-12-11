@@ -1,3 +1,4 @@
+# kyverno reconciliation settings for Argo CD. Changes affect the source, destination or sync behavior of this Application.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

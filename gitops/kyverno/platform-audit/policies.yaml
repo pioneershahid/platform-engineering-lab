@@ -1,3 +1,4 @@
+# Active audit policies for Kyverno. Changes affect which platform resources produce policy findings.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

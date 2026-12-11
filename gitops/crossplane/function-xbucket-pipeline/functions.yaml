@@ -1,3 +1,4 @@
+# Pinned pipeline function packages for Crossplane. Changes affect rendering and readiness of composed resources.
 apiVersion: pkg.crossplane.io/v1
 kind: Function
 metadata:

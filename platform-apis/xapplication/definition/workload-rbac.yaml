@@ -1,3 +1,4 @@
+# Workload permissions for Crossplane. Changes affect which Kubernetes resources the composition can reconcile.
 apiVersion: v1
 kind: Namespace
 metadata:

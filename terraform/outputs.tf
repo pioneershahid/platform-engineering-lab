@@ -1,3 +1,4 @@
+# Infrastructure outputs for Terraform operators. Changes affect which deployment details are reported.
 output "platform_vm_id" {
   description = "Proxmox VM ID for the platform control plane."
   value       = proxmox_virtual_environment_vm.platform.vm_id

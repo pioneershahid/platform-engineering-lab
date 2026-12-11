@@ -27,6 +27,12 @@ spec:
               memory: 384Mi
         prometheus:
           prometheusSpec:
+            tolerations:
+              # The existing local-path volume is bound to the tainted control-plane node.
+              - key: CriticalAddonsOnly
+                operator: Equal
+                value: "true"
+                effect: NoExecute
             retention: 24h
             retentionSize: 2GB
             resources:

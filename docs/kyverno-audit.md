@@ -1,11 +1,17 @@
 # Kyverno audit policies
 
-The lab has no Kyverno ClusterPolicy CRD. Treat Kyverno installation and policy activation as separate reviewed changes. Select a pinned chart version compatible with the lab's K3s version and verify that it serves `policies.kyverno.io/v1` ValidatingPolicy and the report API. Install controllers and CRDs through a dedicated Argo CD Application, check controller readiness, then sync policies from a separate app. Evaluate representative good and bad manifests with the matching Kyverno CLI before activating policies. Keep Audit enabled during the pilot.
+On 2026-12-11, `kyverno` and `platform-kyverno-audit` were Healthy at PlatformProject revision `4f04d09`. The `kyverno` Application runs chart 3.10.0 and the admission, background and reports controllers run Kyverno 1.20.0. `platform-kyverno-audit` reads `gitops/kyverno/platform-audit/`, which includes three CEL ValidatingPolicies and scoped read access for background reports. Review controller and policy changes separately, and test representative manifests in Audit before changing enforcement. [Deployed policy source](https://github.com/pioneershahid/platform-engineering-lab/tree/4f04d09441690df4c258e9b1a060e3dd8846a5c1/gitops/kyverno/platform-audit)
 
-The policies below are original drafts. They match only resources labeled `platform.io/managed: "true"` by the proposed compositions. Existing raw Buckets and unrelated workloads have no such label. The owner rule and resource rule evaluate Deployments, avoiding multiple copies of the same findings on child Pods.
+The original [draft manifests](drafts/kyverno-audit-policies.yaml) record the design. Compare changes against the deployed source before updating the policy app. See [cluster add-on ownership](cluster-addons.md) for why the older workshop policies stay outside the active GitOps path.
 
-Review the [three audit policy manifests](drafts/kyverno-audit-policies.yaml).
+The live cluster serves `wgpolicyk8s.io/v1alpha2` namespaced and cluster reports and `reports.kyverno.io/v1` ephemeral reports. From the K3s server, discover the served types and inspect reports.
 
-After an approved install, discover the actual report resources with `kubectl api-resources`. On the default report API, inspect `kubectl get policyreports -A` and `kubectl get clusterpolicyreports`. Compare report results with the Argo CD app revision and the resource identity, including UID or namespace and kind. Argo CD can show Synced and Healthy while an audit finding remains open. A later portal card should surface counts and messages for the selected entity, with read-only report access limited to required namespaces and kinds. A policy-read identity must not permit editing policy or admitting workloads.
+```bash
+sudo kubectl -n argocd get application kyverno platform-kyverno-audit
+sudo kubectl get validatingpolicies.policies.kyverno.io
+sudo kubectl api-resources --api-group=wgpolicyk8s.io
+sudo kubectl get policyreports.wgpolicyk8s.io -A
+sudo kubectl get clusterpolicyreports.wgpolicyk8s.io
+```
 
-Kyverno installation, policy type checking against live CRDs, and portal report integration are unverified. [ValidatingPolicy](https://kyverno.io/docs/policy-types/validating-policy/) · [Policy reports](https://kyverno.io/docs/guides/reports/)
+Match report results to the resource's UID or kind, namespace and name. Argo CD can show Synced and Healthy while an audit finding remains open. The Backstage report integration still needs a verified match on a representative resource and read-only access limited to the required report data. [ValidatingPolicy](https://kyverno.io/docs/policy-types/validating-policy/) · [Policy reports](https://kyverno.io/docs/guides/reports/)

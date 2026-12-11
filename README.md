@@ -10,23 +10,25 @@ Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneers
 | --- | --- |
 | Proxmox node | `VFIEVOX3` at `192.168.1.35` |
 | K3s server | VM `900`, `platform-control-plane`, Ubuntu 24.04, 4 vCPU, 12 GiB RAM, 60 GiB disk |
-| K3s agent on a separate  pc at 192.168.1.60| VM `901`, `platform-worker-1`, Ubuntu 24.04, ?? vCPU, 8 GiB RAM, 30 GiB disk |
+| K3s agent | Separate Ubuntu host at `192.168.1.60`, registered as `platform-worker-1-77e1593b`. The migration notes list 8 GB RAM and a 32 GB disk. Kubernetes reports 4 CPUs. |
 | VM network | `vmbr0`, DHCP by default |
 | Floci | `192.168.1.33:4566` |
 
-Terraform creates both nodes; the agent joins the server using a generated K3s token. Worker bootstrap uses K3s `--with-node-id` so a recreated VM registers with a unique Kubernetes node name rather than conflicting with a stale node password. The control-plane node remains schedulable. This is a single-server cluster on one Proxmox host, not an HA design. The worker's small resources are for learning and may need to be increased if pods are pending or evicted.
+The single K3s server runs on Proxmox, and the active agent joins from a separate host. The server currently has a `CriticalAddonsOnly=true:NoExecute` taint. See the [worker replacement runbook](docs/k3s-operations.md#replace-the-k3s-worker) for capacity, scheduling and recovery checks.
 
 Check current usage before applying; resource pressure may require reducing VM allocations or stopping other guests.
 
 ## What's managed
 
-- **Terraform:** Ubuntu cloud image, cloud-init snippets, K3s server. for worker - it was installed manually and added (better way?).
+- **Terraform:** Ubuntu cloud image, cloud-init snippets and K3s server. The checked-out Terraform still declares the former VM 901. Review the plan before applying to this lab. The active worker was joined manually.
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
 - **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket`, xdatabase, xqueue and xapplicatoin API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
 Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Catalog entities, app configuration, and Scaffolder templates are owned by the Backstage repo. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
 ## Repository layout
+
+See [cluster add-on ownership and demo compatibility](docs/cluster-addons.md) for Kyverno, Metrics Server and cert-manager.
 
 ```text
 gitops/
@@ -42,6 +44,8 @@ terraform/                    Proxmox VMs and K3s bootstrap
 Backstage source, application configuration, catalog entities, Scaffolder templates/skeletons, and the image workflow are maintained in `platform-backstage`. This repository owns the Argo CD/Helm deployment, image tag and digest, runtime secret references, PostgreSQL, ServiceAccount, and Kubernetes RBAC. Backstage-specific catalog, auth, CSP, and plugin configuration stays in the app repo; the chart does not embed a second copy of `appConfig`.
 
 ## Provisioning
+
+The steps below describe the two-VM Terraform configuration. For the existing lab, stop if the plan proposes recreating VM 901 or replacing the server. Review retirement of the old worker resources in [Terraform](terraform/main.tf) and the associated inputs and outputs before applying. Use the [worker replacement runbook](docs/k3s-operations.md#replace-the-k3s-worker) for the manually joined host.
 
 The Terraform Proxmox provider uses username/password environment variables and the Windows OpenSSH agent for snippet uploads. No API token is required. Set credentials in a PowerShell session without putting the password in Terraform variables, command history, or Git:
 
@@ -99,7 +103,7 @@ sudo kubectl get nodes -o wide
 sudo kubectl get applications -n argocd
 ```
 
-Both `platform-control-plane` and `platform-worker-1` should become `Ready`. DHCP is used by default; reserve leases if stable addresses are needed. The server IP can be read from `terraform output platform_vm_ipv4_address`. Keep the K3s kubeconfig private if copying it off the VM.
+Expect `platform-control-plane` and the registered worker name, which can include a suffix from `--with-node-id`, to become `Ready`. DHCP is used by default. Reserve leases if stable addresses are needed. The server IP can be read from `terraform output platform_vm_ipv4_address`. Keep the K3s kubeconfig private if copying it off the VM.
 
 Argo CD begins reconciling as soon as cloud-init applies the root Application. After the server is reachable, create the runtime Secrets in this README's Backstage, Floci, and Vault sections as soon as their namespaces exist. Dependent child Applications may temporarily be degraded until their required Secrets are present; Argo CD retries reconciliation. These credentials are deliberately not committed to Git.
 
@@ -135,6 +139,8 @@ If router DNS records are unavailable, add those hostnames to the Windows hosts 
 These HTTP endpoints are for a trusted private LAN only. Do not forward them to the Internet or expose them through an untrusted network. The server address above is DHCP-assigned; reserve it in the router and update DNS/hosts entries if it changes. Backstage's root URL redirects to its catalog page. Guest sign-in is enabled for this development lab, so anyone on the LAN can enter; configure a real identity provider and HTTPS before sharing the portal or storing sensitive data. Vault remains in ephemeral development mode; do not enter real secrets. Crossplane, External Secrets Operator, and the OpenTelemetry Collector are APIs/controllers rather than browser UIs and are intentionally not routed.
 
 ### Current live status
+
+On **2026-12-11**, both nodes were Ready and no pods were Pending. Backstage ran on the replacement worker and its PostgreSQL pod ran on the control plane with the PVC Bound. The root, Backstage and Kyverno audit Argo CD Applications were Synced and Healthy. See the [worker inventory](docs/k3s-operations.md#replace-the-k3s-worker) and [cluster add-on checks](docs/cluster-addons.md).
 
 Point-in-time check from the K3s server on **2026-12-09**; always recheck before applying changes:
 

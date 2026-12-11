@@ -1,0 +1,87 @@
+# Review draft. Outside the active Argo CD source paths.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: platform-owner-label
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        platform.io/managed: "true"
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments]
+      - apiGroups: [s3.aws.crossplane.io, sqs.aws.crossplane.io]
+        apiVersions: [v1beta1]
+        operations: [CREATE, UPDATE]
+        resources: [buckets, queues]
+      - apiGroups: [dynamodb.aws.crossplane.io]
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [tables]
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && 'owner' in object.metadata.labels &&
+        object.metadata.labels['owner'] != ''
+      message: A platform-managed resource needs a nonempty owner label.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: platform-bucket-private
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        platform.io/managed: "true"
+    resourceRules:
+      - apiGroups: [s3.aws.crossplane.io]
+        apiVersions: [v1beta1]
+        operations: [CREATE, UPDATE]
+        resources: [buckets]
+  validations:
+    - expression: >-
+        has(object.spec.forProvider.acl) && object.spec.forProvider.acl == 'private' &&
+        has(object.spec.forProvider.publicAccessBlockConfiguration) &&
+        object.spec.forProvider.publicAccessBlockConfiguration.?blockPublicAcls.orValue(false) &&
+        object.spec.forProvider.publicAccessBlockConfiguration.?ignorePublicAcls.orValue(false) &&
+        object.spec.forProvider.publicAccessBlockConfiguration.?blockPublicPolicy.orValue(false) &&
+        object.spec.forProvider.publicAccessBlockConfiguration.?restrictPublicBuckets.orValue(false)
+      message: Floci platform buckets need a private ACL and all four public-access blocks.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: platform-workload-resources
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        platform.io/managed: "true"
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments]
+  validations:
+    - expression: >-
+        object.spec.template.spec.containers.all(c,
+          has(c.resources) &&
+          has(c.resources.requests) && has(c.resources.limits) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          'cpu' in c.resources.limits && 'memory' in c.resources.limits)
+      message: Each platform application container needs CPU and memory requests and limits.

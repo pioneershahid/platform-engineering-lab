@@ -3,8 +3,10 @@ kind: CompositeResourceDefinition
 metadata:
   name: xbuckets.platform.io
   annotations:
+    terasky.backstage.io/add-to-catalog: "true"
     terasky.backstage.io/target-path: platform-apis/xbucket/claim
     terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Request a private S3 bucket on the Floci lab endpoint.
 spec:
   scope: Cluster
   group: platform.io
@@ -21,17 +23,28 @@ spec:
           properties:
             spec:
               type: object
+              x-kubernetes-validations:
+                - rule: self.name == oldSelf.name
+                  message: An existing bucket name cannot change.
+                - rule: self.region == oldSelf.region
+                  message: An existing bucket region cannot change.
+              required: [name]
               properties:
                 provider:
                   type: string
-                  enum:
-                    - aws
+                  enum: [aws]
                   default: aws
                 name:
                   type: string
+                  description: External bucket name. Choose a unique lowercase DNS label.
                   minLength: 3
+                  maxLength: 63
+                  pattern: '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
                 region:
                   type: string
+                  enum: [us-east-1, us-east-2, eu-west-1, eu-west-2, eu-north-1]
                   default: us-east-1
-              required:
-                - name
+                versioning:
+                  type: boolean
+                  description: Enable object versioning. Leave unchecked to omit the versioning setting.
+                  default: false

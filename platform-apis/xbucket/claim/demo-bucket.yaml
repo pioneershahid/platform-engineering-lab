@@ -1,8 +1,0 @@
-apiVersion: platform.io/v1alpha1
-kind: XBucket
-metadata:
-  name: demo-bucket
-spec:
-  provider: aws
-  name: demo-bucket
-  region: us-east-1

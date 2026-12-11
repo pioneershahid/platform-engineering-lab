@@ -66,6 +66,7 @@ spec:
                   containers:
                     - name: app
                       image: {{ $xr.spec.image | quote }}
+                      imagePullPolicy: Always
                       ports:
                         - name: http
                           containerPort: {{ $xr.spec.port | default 8080 }}

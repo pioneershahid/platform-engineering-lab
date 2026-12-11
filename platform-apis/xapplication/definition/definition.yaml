@@ -21,6 +21,32 @@ spec:
         openAPIV3Schema:
           type: object
           properties:
+            steps:
+              type: string
+              description: Extra Scaffolder actions for the optional application source workflow.
+              default: |
+                - id: render-delivery
+                  name: Render source-repository delivery workflow
+                  if: ${{ parameters.pushToGit and parameters.deliveryRepository }}
+                  action: fetch:template
+                  input:
+                    url: https://github.com/pioneershahid/platform-backstage/tree/main/templates/node-service/skeleton/delivery
+                    targetPath: delivery
+                    values:
+                      name: ${{ parameters.xrName }}
+                      target: xapplication
+                      port: ${{ parameters.port }}
+                - id: open-delivery-pr
+                  name: Open application delivery workflow PR
+                  if: ${{ parameters.pushToGit and parameters.deliveryRepository }}
+                  action: publish:github:pull-request
+                  input:
+                    repoUrl: ${{ parameters.deliveryRepository }}
+                    branchName: backstage/delivery-${{ parameters.xrName }}
+                    targetBranchName: main
+                    sourcePath: delivery
+                    title: Add XApplication delivery workflow
+                    description: Merge the reviewed workload GitOps PR before enabling source delivery.
             spec:
               type: object
               required: [image]
@@ -39,3 +65,7 @@ spec:
                   type: integer
                   enum: [1, 2, 3]
                   default: 1
+                deliveryRepository:
+                  type: string
+                  pattern: '^github[.]com[?]owner=pioneershahid&repo=[A-Za-z0-9._-]+$'
+                  description: Optional existing application source repository (github.com?owner=pioneershahid&repo=NAME). Enables a separate workflow PR.

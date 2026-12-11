@@ -1,3 +1,4 @@
+# Infrastructure declarations for Terraform and Proxmox. Changes affect VM and cluster provisioning.
 resource "proxmox_download_file" "ubuntu_cloud_image" {
   content_type = "import"
   datastore_id = var.image_storage

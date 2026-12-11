@@ -1,3 +1,4 @@
+# Internal portal routes for Traefik. Changes affect hostnames, listeners and backend service routing.
 apiVersion: traefik.io/v1alpha1
 kind: ServersTransport
 metadata:

@@ -1,4 +1,5 @@
 #cloud-config
+# Worker bootstrap for cloud-init and Terraform. Changes affect provisioning and how the node joins K3s.
 hostname: ${hostname}
 manage_etc_hosts: true
 package_update: true

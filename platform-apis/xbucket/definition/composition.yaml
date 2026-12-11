@@ -1,3 +1,4 @@
+# xbucket resource blueprint for Crossplane. Changes affect how existing and new requests reconcile.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:

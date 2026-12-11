@@ -1,3 +1,4 @@
+# Untracked file exclusions for Git. Changes affect which new files show up for staging.
 .terraform/
 *.tfstate
 *.tfstate.*

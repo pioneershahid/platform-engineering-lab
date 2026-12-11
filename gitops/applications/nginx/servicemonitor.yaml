@@ -1,3 +1,4 @@
+# Metrics discovery for Prometheus Operator. Changes affect which nginx metrics are scraped.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

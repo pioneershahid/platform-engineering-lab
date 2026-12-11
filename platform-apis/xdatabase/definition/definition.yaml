@@ -1,3 +1,4 @@
+# xdatabase request schema for Crossplane and Backstage Ingestor. Changes affect API validation and the generated form.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:

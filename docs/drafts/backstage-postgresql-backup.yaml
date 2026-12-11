@@ -1,3 +1,4 @@
+# Suspended CronJob draft for PostgreSQL maintainers. Changes affect the proposed schedule, target and backup execution.
 # Review draft. This file is outside the Argo CD source paths.
 apiVersion: batch/v1
 kind: CronJob

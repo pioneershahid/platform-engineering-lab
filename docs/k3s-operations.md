@@ -22,6 +22,23 @@ If the image switches TechDocs to the external builder, publish a verified site 
 
 Compare the observed digest with the PR and confirm the catalog loads at [Backstage](http://backstage.platform.home.arpa). Roll back via an approved Git revert of the image change or a PR restoring the last known-good tag and digest. Check plugin database migration compatibility before rolling back across versions. Direct edits to the Deployment can be reverted by Argo CD self-healing.
 
+## Promote or roll back an application digest
+
+[Application delivery](https://github.com/pioneershahid/platform-backstage/blob/main/docs/architecture.md#add-an-application) runs on GitHub-hosted Actions. A pull request or a manual dry run builds and checks the image. A publish from application `main` pushes the SHA tag to GHCR and opens a digest PR using the source repository's scoped `GITOPS_PR_TOKEN`.
+
+Review the source commit, image digest and target file in the promotion PR. For node-service, the file is `gitops/applications/<name>/deployment.yaml`. For XApplication, it is `platform-apis/xapplication/claim/<name>.yaml`. Merge after confirming K3s can pull the GHCR package. CI has no cluster access. Argo CD follows platform `main`.
+
+```bash
+app=inventory-api
+namespace=platform-apps
+argocd_app=platform-api-xapplication-claim
+sudo kubectl -n argocd get application "$argocd_app"
+sudo kubectl -n "$namespace" rollout status deployment/"$app" --timeout=120s
+sudo kubectl -n "$namespace" get deployment "$app" -o jsonpath='{.spec.template.spec.containers[*].image}'
+```
+
+For the hand-written template, set `namespace` and `argocd_app` to the application's name. Compare the observed image with the PR and check the route. For rollback, start a branch from current platform `main`, run `git revert -m 1 <promotion-merge-commit>` for a merge commit or `git revert <promotion-commit>` for a squash or single commit, and open a PR. Review the reverse image diff, merge and repeat the rollout check. Confirm the old GHCR digest still exists.
+
 ## Back up and restore PostgreSQL
 
 The [scheduled backup design](postgresql-backup-cronjob.md) includes a suspended CronJob manifest under `docs/drafts/`. Continue to use the approved manual procedure below until a separate rollout enables and tests scheduled backups.
@@ -71,4 +88,5 @@ sudo kubectl -n vault get pods
 
 - **Argo CD:** Compare `platform-root`'s observed Git revision with GitHub `main`. Check the child Application's source path at that revision. Live `test-app` reports `ComparisonError` because `gitops/applications/test-app` does not exist. The ApplicationSet controller was Ready and its CRD was present during inspection.
 - **Vault/ESO:** The `vault` SecretStore was Ready while `ExternalSecret/demo-secret` was `Ready=False` with `SecretSyncedError`. The store uses KV v2 mount `secret`, key `demo`, property `message`. Check the managed path and token configuration with an authorized operator without printing token or secret data. A stale Kubernetes Secret or a running consumer pod can coexist with a failed refresh. The chart runs memory-backed Vault dev mode, so a restart can remove data.
-- **Policy and portal:** The Kyverno `clusterpolicies.kyverno.io` CRD was absent. The portal uses guest access and an allow-all permission policy in the deployed app source, and its Traefik route uses the HTTP `web` entrypoint.
+- **Policy and portal:** Kyverno is installed in Audit mode. Check policy readiness with `sudo kubectl get validatingpolicies` and the Argo CD Application `platform-kyverno-audit`. The portal uses guest access and an allow-all permission policy, and its Traefik route uses HTTP.
+- **PostgreSQL:** The node-local volume has no verified backup. During the release check, the PostgreSQL Pod was Pending. The control-plane node carries `CriticalAddonsOnly=true:NoExecute`, and the worker did not match the Pod's scheduling constraints. Check Pod scheduling events before promoting a new Backstage digest.

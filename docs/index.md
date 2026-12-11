@@ -1,5 +1,6 @@
 # Platform Engineering Lab operations
 
+- [Lab architecture and application delivery](https://github.com/pioneershahid/platform-backstage/blob/main/docs/architecture.md) for the system map, ownership and onboarding.
 - [Portal and platform API design](portal-api-design.md) for the Floci verification, original API drafts, and their release prerequisites.
 - [Add or change a platform API](platform-engineer-guide.md) for XRD review, composition checks, and generated form verification.
 - [Argo CD ownership and portal status](argocd-portal-status.md) for the live aws-buckets manifest, prune review, and read-only integration.

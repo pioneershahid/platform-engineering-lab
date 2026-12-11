@@ -18,8 +18,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-backstage-app
-            tag: sha-fdf34bbf51a22aef7b84a267c476af73253400bc
-            digest: sha256:d8111e74a63b5f46333869881c9868813e858c166a4ba064539ecea0e7a579a2
+            tag: sha-7c9260c7be01a66f4e90e3ba08c5954d63d8243b
+            digest: sha256:91ffb7ea797356dcfc545325bc321a9f6c587c56f2094ecb09e70ee57bfefd40
           args:
             - --config
             - /app/app-config.yaml
@@ -154,6 +154,12 @@ spec:
               size: 5Gi
             nodeSelector:
               kubernetes.io/hostname: platform-control-plane
+            tolerations:
+              # The existing local-path volume is bound to the tainted control-plane node.
+              - key: CriticalAddonsOnly
+                operator: Equal
+                value: "true"
+                effect: NoExecute
             resources:
               requests:
                 cpu: 100m

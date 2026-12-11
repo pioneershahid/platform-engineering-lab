@@ -8,6 +8,34 @@ sudo kubectl -n argocd get applications
 sudo kubectl -n backstage get deploy,statefulset,pods,pvc
 ```
 
+## Recover Backstage PostgreSQL scheduling
+
+`backstage-postgresql-0` uses PVC `data-backstage-postgresql-0`. The bound `local-path` PV has node affinity for `platform-control-plane`. The worker cannot host that volume. The control-plane taint is `CriticalAddonsOnly=true:NoExecute`, so PostgreSQL needs the exact matching toleration defined under `postgresql.primary.tolerations` in the [Backstage Application](../gitops/argocd/apps/backstage.yaml). Leave the PVC bound to that node. Its PV reclaim policy is `Delete`.
+
+After the scheduling change reaches platform `main` and Argo CD reconciles it, check the existing database and portal before promoting a new image.
+
+```bash
+sudo kubectl -n argocd get application platform-root backstage
+sudo kubectl -n backstage rollout status statefulset/backstage-postgresql --timeout=180s
+sudo kubectl -n backstage get pod backstage-postgresql-0 -o wide
+sudo kubectl -n backstage get pvc data-backstage-postgresql-0
+sudo kubectl -n backstage rollout status deployment/backstage --timeout=180s
+curl --fail --silent --show-error http://backstage.platform.home.arpa/.backstage/health/v1/readiness
+```
+
+If the Pod schedules but does not become Ready, check its new events and storage access before changing the image. Verify a backup while the database is healthy.
+
+## Retire the obsolete test application
+
+The old `test-app` Application has no resources finalizer, and its Git path was missing while three tracked resources still ran. Retire it in two separate GitOps changes. First, restore an empty Kustomize source at `gitops/applications/test-app` and set `allowEmpty: true` only on `test-app`. Wait for that Application to reach Synced and verify its three tracked resources have been pruned.
+
+```bash
+sudo kubectl -n argocd get application test-app -o jsonpath='{.status.sync.status}{" "}{.status.sync.revision}{"\n"}'
+sudo kubectl -n test-app get deployment/test-app service/test-app ingress/test-app --ignore-not-found
+```
+
+Proceed when the revision matches the first retirement change and the second command has no output. In the next GitOps change remove the empty source and the Application manifest. Confirm that `platform-root` is Synced and that `sudo kubectl -n argocd get application test-app --ignore-not-found` returns no resource. Leave the namespace in place. If the workload is ever needed again, recover its reviewed manifests from Git history and restore them together with the Application.
+
 ## Promote or roll back the Backstage image
 
 The app repository's **Build and publish Backstage** GitHub Actions workflow publishes `ghcr.io/pioneershahid/platform-backstage-app` with a `sha-<commit>` tag and reports the digest. For an approved promotion, change both the tag and digest in [the Backstage Application](../gitops/argocd/apps/backstage.yaml), review the PR, and merge it into the platform repo's `main`. The Helm source revision `2.12.0` is the chart version. Argo CD picks up the image values through `platform-root`.
@@ -90,3 +118,19 @@ sudo kubectl -n vault get pods
 - **Vault/ESO:** The `vault` SecretStore was Ready while `ExternalSecret/demo-secret` was `Ready=False` with `SecretSyncedError`. The store uses KV v2 mount `secret`, key `demo`, property `message`. Check the managed path and token configuration with an authorized operator without printing token or secret data. A stale Kubernetes Secret or a running consumer pod can coexist with a failed refresh. The chart runs memory-backed Vault dev mode, so a restart can remove data.
 - **Policy and portal:** Kyverno is installed in Audit mode. Check policy readiness with `sudo kubectl get validatingpolicies` and the Argo CD Application `platform-kyverno-audit`. The portal uses guest access and an allow-all permission policy, and its Traefik route uses HTTP.
 - **PostgreSQL:** The node-local volume has no verified backup. During the release check, the PostgreSQL Pod was Pending. The control-plane node carries `CriticalAddonsOnly=true:NoExecute`, and the worker did not match the Pod's scheduling constraints. Check Pod scheduling events before promoting a new Backstage digest.
+
+## Restore the portal and release the remaining integrations
+
+- **Backstage release.** Recover database scheduling and verify a restorable backup before promoting the pending Backstage digest. Start with the existing digest so recovery and image rollout have separate verification and rollback points.
+- **Application delivery.** Use the portfolio as the first pilot. Request XApplication in `platform-apps` with `pioneershahid/portfolio:v1` and port 80. The pilot gets a separate lab request and source-workflow PR. Use a public GHCR package and the source repo's scoped `GITOPS_PR_TOKEN`. Review the first digest PR before enabling regular promotion. The source repo and package access still need verification.
+- **TechDocs.** Generate review artifacts on GitHub-hosted CI and keep the portal's local builder for now. External publishing can follow with a dedicated private `platform-backstage-techdocs` bucket, a protected LAN runner, and separate publisher and reader identities.
+- **Portal access.** Use a trusted internal TLS certificate for `backstage.platform.home.arpa` and switch both application URLs to HTTPS. Configure GitHub OAuth for explicitly allowed catalog users. Verify platform-team access and a denied-user case before retiring guest sign-in and the allow-all permission policy. The certificate and OAuth app inputs must be available before rollout.
+- **Vault and ESO.** Configure persistent Vault storage and recover the authorized KV entry through the operator who owns it. Verify the Vault SecretStore and `ExternalSecret/demo-secret` are both Ready before treating the demo consumer as healthy. Keep credentials and values outside Git.
+
+## Retire the temporary live recovery overrides
+
+During a Git publishing pause, the bootstrap Application `platform-root` can preserve a temporary Helm override by ignoring `/spec/source/helm/parameters` only on `argocd/backstage` and using `RespectIgnoreDifferences=true`. The current recovery override pins the PostgreSQL taint toleration. An image promotion during the same window can also use this field. `platform-root` excludes `test-app.yaml` because the live demo Application and its three tracked resources were removed during recovery.
+
+Before removing these settings, bring the Git manifests at `main` into line with live intent. The Backstage Application must specify the toleration and the approved running image digest. The obsolete test-app manifest must be absent. Verify that `platform-root` sees that revision and automatically syncs it. Then remove only the temporary Backstage Helm parameters, the matching root ignore entry and sync option, and the `test-app.yaml` source exclusion. Confirm the PostgreSQL Pod remains Ready on the existing PVC and the Backstage ingress readiness check returns HTTP 200.
+
+The emergency backup covered the main database and 14 Backstage plugin databases. The encrypted `.dump.dpapi` files in the recovery workstation profile require the same Windows account and its DPAPI key to decrypt. Treat them as a short-term recovery copy while setting up independent backup storage. Include each database when scheduling backup and restore, since a dump of only the base `backstage` database misses plugin data.

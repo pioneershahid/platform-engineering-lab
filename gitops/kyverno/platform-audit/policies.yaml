@@ -1,4 +1,3 @@
-# Review draft. Outside the active Argo CD source paths.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

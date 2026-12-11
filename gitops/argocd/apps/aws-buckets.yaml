@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-buckets
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+    targetRevision: main
+    path: buckets
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

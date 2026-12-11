@@ -15,6 +15,7 @@ spec:
   syncPolicy:
     automated:
       prune: true
+      allowEmpty: true
       selfHeal: true
     retry:
       limit: 15

@@ -17,10 +17,14 @@ spec:
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
         resources: [deployments]
-      - apiGroups: [s3.aws.crossplane.io, sqs.aws.crossplane.io]
+      - apiGroups: [s3.aws.crossplane.io]
         apiVersions: [v1beta1]
         operations: [CREATE, UPDATE]
-        resources: [buckets, queues]
+        resources: [buckets]
+      - apiGroups: [sqs.aws.crossplane.io]
+        apiVersions: [v1beta1]
+        operations: [CREATE, UPDATE]
+        resources: [queues]
       - apiGroups: [dynamodb.aws.crossplane.io]
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
@@ -51,7 +55,7 @@ spec:
         resources: [buckets]
   validations:
     - expression: >-
-        has(object.spec.forProvider.acl) && object.spec.forProvider.acl == 'private' &&
+        object.spec.forProvider.?acl.orValue('') == 'private' &&
         has(object.spec.forProvider.publicAccessBlockConfiguration) &&
         object.spec.forProvider.publicAccessBlockConfiguration.?blockPublicAcls.orValue(false) &&
         object.spec.forProvider.publicAccessBlockConfiguration.?ignorePublicAcls.orValue(false) &&

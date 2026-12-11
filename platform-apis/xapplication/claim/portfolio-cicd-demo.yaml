@@ -1,0 +1,12 @@
+# Example app request for Argo CD and Crossplane. Changes affect the lab portfolio Deployment, Service and Ingress.
+apiVersion: platform.io/v1alpha1
+kind: XApplication
+metadata:
+  name: portfolio-cicd-demo
+  namespace: platform-apps
+  annotations:
+    terasky.backstage.io/owner: group:default/platform-team
+spec:
+  image: nginx:1.28-alpine
+  port: 80
+  replicas: 1

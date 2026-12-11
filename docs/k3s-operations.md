@@ -8,6 +8,17 @@ sudo kubectl -n argocd get applications
 sudo kubectl -n backstage get deploy,statefulset,pods,pvc
 ```
 
+## Check node-local workloads after a node replacement
+
+Read scheduling events alongside the current Pod phase and PVC binding. A historical FailedScheduling event can remain after a successful rollout. PostgreSQL and Prometheus each use a local-path volume bound to platform-control-plane and require the exact CriticalAddonsOnly=true:NoExecute toleration in their GitOps Helm values. Check the original PVC is still bound before restarting an unscheduled Pod.
+
+```bash
+sudo kubectl get pods -A --field-selector=status.phase=Pending -o wide
+sudo kubectl get events -A --field-selector reason=FailedScheduling --sort-by=.lastTimestamp
+sudo kubectl -n monitoring get prometheus,sts,pods,pvc -o wide
+sudo kubectl -n argocd get application platform-root backstage monitoring
+```
+
 ## Recover Backstage PostgreSQL scheduling
 
 `backstage-postgresql-0` uses PVC `data-backstage-postgresql-0`. The bound `local-path` PV has node affinity for `platform-control-plane`. The worker cannot host that volume. The control-plane taint is `CriticalAddonsOnly=true:NoExecute`, so PostgreSQL needs the exact matching toleration defined under `postgresql.primary.tolerations` in the [Backstage Application](../gitops/argocd/apps/backstage.yaml). Leave the PVC bound to that node. Its PV reclaim policy is `Delete`.

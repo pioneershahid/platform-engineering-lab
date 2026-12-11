@@ -1,0 +1,24 @@
+# Raw S3 Bucket skeleton for the manual workflow. Changes affect the resource proposed for Crossplane and Floci.
+apiVersion: s3.aws.crossplane.io/v1beta1
+kind: Bucket
+metadata:
+  name: ${{ values.bucketName }}
+  labels:
+    owner: ${{ values.owner | replace("group:", "") | replace("default/", "") }}
+    managed-by: backstage
+spec:
+  deletionPolicy: Delete
+  forProvider:
+    acl: private
+    locationConstraint: ${{ values.region }}
+    publicAccessBlockConfiguration:
+      blockPublicAcls: true
+      blockPublicPolicy: true
+      ignorePublicAcls: true
+      restrictPublicBuckets: true
+{% if values.versioning %}
+    versioningConfiguration:
+      status: Enabled
+{% endif %}
+  providerConfigRef:
+    name: floci

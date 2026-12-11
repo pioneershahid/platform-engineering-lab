@@ -1,0 +1,32 @@
+site_name: Platform Engineering Lab
+docs_dir: docs
+nav:
+  - Overview: index.md
+  - Develop and request resources:
+      - Developer guide: developer-guide.md
+      - XBucket: request-xbucket.md
+      - XQueue: request-xqueue.md
+      - XDatabase: request-xdatabase.md
+      - XApplication: request-xapplication.md
+      - Edit a request: edit-a-request.md
+      - Portfolio delivery example: portfolio-delivery.md
+  - Maintain the platform:
+      - K3s operations and releases: k3s-operations.md
+      - Kyverno audit policies: kyverno-audit.md
+      - Add or change a platform API: platform-engineer-guide.md
+      - Add to Backstage: add-to-backstage.md
+      - TechDocs generation and publishing: techdocs-publishing.md
+  - Reference and design:
+      - Architecture and delivery: architecture.md
+      - Catalog and plugins: catalog-and-plugins.md
+      - Argo CD ownership and portal status: argocd-portal-status.md
+      - Portal and platform API design: portal-api-design.md
+      - Resource lifecycle: resource-lifecycle-update.md
+      - Kubernetes configuration comparison: kubernetes-config-comparison.md
+      - Bucket request paths: bucket-template-decision.md
+      - Creating a bucket manually: creating-a-bucket-manually.md
+      - XBucket rollout: xbucket-rollout.md
+      - PostgreSQL backup design: postgresql-backup-cronjob.md
+      - Status against the original request: status-vs-request.md
+plugins:
+  - techdocs-core

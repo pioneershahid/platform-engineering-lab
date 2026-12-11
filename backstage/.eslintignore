@@ -1,0 +1,2 @@
+# Lint exclusions for ESLint. Changes affect which files are checked.
+playwright.config.ts

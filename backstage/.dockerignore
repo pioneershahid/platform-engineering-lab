@@ -1,0 +1,9 @@
+# Build context exclusions for Docker. Changes affect which repository files can enter the image build.
+.git
+.yarn/cache
+.yarn/install-state.gz
+node_modules
+packages/*/src
+packages/*/node_modules
+plugins
+*.local.yaml

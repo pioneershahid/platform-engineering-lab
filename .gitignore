@@ -14,3 +14,4 @@ crash.*.log
 *.backup
 kubeconfig
 k3s.yaml
+/site/

@@ -1,6 +1,6 @@
 # Portfolio delivery example
 
-The original example in `examples/portfolio/` follows the LAN portfolio's PHP and Apache Dockerfile pattern and container port 80. The actual portfolio source stays in LAN Git. The example uses its own `portfolio-cicd-demo` XApplication and host `portfolio-cicd-demo.platform.home.arpa`.
+The original example follows the LAN portfolio's PHP and Apache Dockerfile pattern and container port 80. The actual portfolio source stays in LAN Git. Add the example source at `examples/portfolio/` to enable its workflow. The example uses the `portfolio-cicd-demo` XApplication and host `portfolio-cicd-demo.platform.home.arpa`.
 
 1. Open a PR touching `examples/portfolio/`. GitHub Actions runs PHP syntax and output checks, builds the Dockerfile and checks HTTP on port 80. The PR run does not publish or open a second PR.
 2. Merge the reviewed source change. The workflow publishes a SHA tag to `ghcr.io/pioneershahid/platform-engineering-lab`, captures the digest and uses the repository's built-in token to propose changing only the example claim's image. The job explicitly requests Contents and Pull requests write. The repository must allow GitHub Actions to create pull requests.

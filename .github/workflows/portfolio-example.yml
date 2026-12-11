@@ -24,11 +24,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        run: |
+          if [[ -f examples/portfolio/Dockerfile ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'The portfolio example requires examples/portfolio/Dockerfile.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   image:
+    needs: source
+    if: needs.source.outputs.available == 'true'
     permissions:
       contents: read
       packages: write
-    uses: pioneershahid/platform-backstage/.github/workflows/reusable-app-delivery.yml@2173f676361c509fdc062e2475154de344fe2387
+    uses: ./.github/workflows/reusable-app-delivery.yml
     with:
       application: portfolio-cicd-demo
       target: xapplication

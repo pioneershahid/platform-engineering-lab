@@ -1,0 +1,40 @@
+# Deployment skeleton rendered by Backstage. Changes affect the image, replicas and defaults in newly onboarded apps.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${{ values.name }}
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/name: ${{ values.name }}
+    terasky.backstage.io/title: ${{ values.name }}
+    terasky.backstage.io/component-type: service
+    terasky.backstage.io/owner: ${{ values.owner }}
+    terasky.backstage.io/component-annotations: backstage.io/kubernetes-id=${{ values.name }}
+  labels:
+    app.kubernetes.io/name: ${{ values.name }}
+    backstage.io/kubernetes-id: ${{ values.name }}
+spec:
+  replicas: ${{ values.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ${{ values.name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ${{ values.name }}
+        backstage.io/kubernetes-id: ${{ values.name }}
+    spec:
+      containers:
+        - name: app
+          image: ${{ values.image }}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: ${{ values.port }}
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi

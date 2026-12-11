@@ -1,0 +1,43 @@
+# Portal component metadata for the Backstage catalog. Changes affect registration, ownership and TechDocs links.
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Owners of the platform engineering lab
+spec:
+  type: team
+  profile:
+    displayName: Platform Engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage
+  description: Backstage portal for the Platform Engineering Lab
+  annotations:
+    github.com/project-slug: pioneershahid/platform-engineering-lab
+    backstage.io/techdocs-ref: url:https://github.com/pioneershahid/platform-engineering-lab/tree/main
+    backstage.io/kubernetes-id: backstage
+    backstage.io/kubernetes-namespace: backstage
+spec:
+  type: website
+  lifecycle: experimental
+  owner: group:platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: platform-kyverno-audit
+  title: Kyverno platform audit
+  description: Audit policies and reports for platform-managed resources
+  annotations:
+    backstage.io/techdocs-entity: component:default/backstage
+    backstage.io/techdocs-entity-path: /kyverno-audit
+  links:
+    - url: https://github.com/pioneershahid/platform-engineering-lab/tree/main/gitops/kyverno/platform-audit
+      title: Policy manifests
+spec:
+  type: policy
+  lifecycle: experimental
+  owner: group:platform-team

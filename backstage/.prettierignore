@@ -1,0 +1,5 @@
+# Format exclusions for Prettier. Changes affect which files are formatted.
+dist
+dist-types
+coverage
+.vscode

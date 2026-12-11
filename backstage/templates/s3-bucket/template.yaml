@@ -1,0 +1,77 @@
+# Manual bucket reference for Backstage Scaffolder. Changes affect inputs and pull requests produced by the template.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-s3-bucket
+  title: AWS S3 Bucket
+  description: Request an S3 bucket. Opens a PR to the GitOps repo; ArgoCD syncs it and Crossplane creates the bucket.
+  tags:
+    - aws
+    - s3
+    - crossplane
+spec:
+  owner: group:platform-team
+  type: resource
+
+  parameters:
+    - title: Bucket details
+      required: [bucketName, region, owner]
+      properties:
+        bucketName:
+          title: Bucket name
+          type: string
+          description: Globally unique, lowercase letters, numbers, dots and hyphens (3-63 chars).
+          pattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
+          ui:autofocus: true
+        region:
+          title: AWS region
+          type: string
+          default: eu-west-1
+          enum: [eu-west-1, eu-west-2, eu-north-1, us-east-1, us-east-2]
+        versioning:
+          title: Enable versioning
+          type: boolean
+          default: false
+        owner:
+          title: Owner
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+
+  steps:
+    - id: render
+      name: Render Crossplane manifests
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./buckets/${{ parameters.bucketName }}
+        values:
+          bucketName: ${{ parameters.bucketName }}
+          region: ${{ parameters.region }}
+          versioning: ${{ parameters.versioning }}
+          owner: ${{ parameters.owner }}
+
+    - id: pr
+      name: Open pull request
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=pioneershahid&repo=platform-engineering-lab
+        branchName: backstage/s3-${{ parameters.bucketName }}
+        targetBranchName: main
+        title: 'Add S3 bucket ${{ parameters.bucketName }}'
+        description: |
+          Requested via Backstage.
+          - Bucket: `${{ parameters.bucketName }}`
+          - Region: `${{ parameters.region }}`
+          - Versioning: `${{ parameters.versioning }}`
+          - Owner: `${{ parameters.owner }}`
+        # The rendered ./buckets/<name>/ folder lands at this path in the repo root
+        sourcePath: ./buckets/${{ parameters.bucketName }}
+        targetPath: buckets/${{ parameters.bucketName }}
+
+  output:
+    links:
+      - title: Pull request
+        url: ${{ steps['pr'].output.remoteUrl }}

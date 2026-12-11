@@ -1,14 +1,19 @@
 # Platform Engineering Lab
 
-- [Architecture and delivery](architecture.md) for the system map, ownership and onboarding.
-- [Request status](status-vs-request.md) compares the lab with the original scope.
-- [Developer guide](developer-guide.md) for the existing image deployment template and the request catalog.
-- [Edit an existing request](edit-a-request.md) for a reviewed change to a submitted manifest.
-- [Catalog and plugin reference](catalog-and-plugins.md) for ownership, workload discovery, and the Kubernetes views.
-- [API walkthroughs](developer-guide.md#platform-api-walkthroughs) for XBucket, XQueue, XDatabase, and XApplication.
-- [Creating a bucket manually](creating-a-bucket-manually.md) for the raw Bucket reference.
-- [TechDocs CI and manual publishing](techdocs-publishing.md) for building and publishing these pages.
-- [Kubernetes configuration comparison](kubernetes-config-comparison.md) for the differences between the lab and workshop.
-- [Platform engineering guides](https://github.com/pioneershahid/platform-engineering-lab/tree/main/docs) for the API designs, release steps, and K3s runbook.
+## Develop and request resources
 
-Cross-repository links point to GitHub main and reflect the guides after their branches are reviewed and published.
+- [Developer guide](developer-guide.md) for application delivery and the XBucket, XQueue, XDatabase and XApplication walkthroughs.
+- [Edit an existing request](edit-a-request.md) to submit a reviewed change to a resource.
+
+## Maintain the platform
+
+- [K3s operations and releases](k3s-operations.md#promote-or-roll-back-the-backstage-image) for Backstage image promotion, rollbacks and cluster operations.
+- [Kyverno audit policies](kyverno-audit.md) for the active checks and how to read their reports.
+- [Platform API guide](platform-engineer-guide.md) and [Backstage catalog guide](add-to-backstage.md) for adding APIs, catalog entries and templates.
+- [TechDocs](techdocs-publishing.md) for site generation and publishing.
+
+## Reference and design
+
+- [Architecture and delivery](architecture.md) for the system map and repository layout.
+- [Catalog and plugins](catalog-and-plugins.md) for ownership, workload discovery and Kubernetes views.
+- [Status against the original request](status-vs-request.md) for delivery history and open work.

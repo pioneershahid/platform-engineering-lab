@@ -21,7 +21,7 @@ sudo kubectl -n argocd get application platform-root backstage monitoring
 
 ## Recover Backstage PostgreSQL scheduling
 
-`backstage-postgresql-0` uses PVC `data-backstage-postgresql-0`. The bound `local-path` PV has node affinity for `platform-control-plane`. The worker cannot host that volume. The control-plane taint is `CriticalAddonsOnly=true:NoExecute`, so PostgreSQL needs the exact matching toleration defined under `postgresql.primary.tolerations` in the [Backstage Application](../gitops/argocd/apps/backstage.yaml). Leave the PVC bound to that node. Its PV reclaim policy is `Delete`.
+`backstage-postgresql-0` uses PVC `data-backstage-postgresql-0`. The bound `local-path` PV has node affinity for `platform-control-plane`. The worker cannot host that volume. The control-plane taint is `CriticalAddonsOnly=true:NoExecute`, so PostgreSQL needs the exact matching toleration defined under `postgresql.primary.tolerations` in the [Backstage Application](https://github.com/pioneershahid/platform-engineering-lab/blob/main/gitops/argocd/apps/backstage.yaml). Leave the PVC bound to that node. Its PV reclaim policy is `Delete`.
 
 After the scheduling change reaches platform `main` and Argo CD reconciles it, check the existing database and portal before promoting a new image.
 
@@ -49,7 +49,10 @@ Proceed when the revision matches the first retirement change and the second com
 
 ## Promote or roll back the Backstage image
 
-The app repository's **Build and publish Backstage** GitHub Actions workflow publishes `ghcr.io/pioneershahid/platform-backstage-app` with a `sha-<commit>` tag and reports the digest. For an approved promotion, change both the tag and digest in [the Backstage Application](../gitops/argocd/apps/backstage.yaml), review the PR, and merge it into the platform repo's `main`. The Helm source revision `2.12.0` is the chart version. Argo CD picks up the image values through `platform-root`.
+1. Grant `pioneershahid/platform-engineering-lab` **Write** access under **Package settings → Manage Actions access** for the existing `platform-backstage-app` GHCR package. [GitHub package access settings](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#ensuring-workflow-access-to-your-package)
+2. Merge changes under `backstage/` into `platform-engineering-lab/main`, or dispatch [Build and publish Backstage](https://github.com/pioneershahid/platform-engineering-lab/actions/workflows/backstage-image.yml) on `main`. The workflow builds from `backstage/`, publishes to `ghcr.io/pioneershahid/platform-backstage-app` and reports the `sha-<commit>` tag and registry digest.
+3. Open a PR in the same repository with both values under `backstage.image` in the Helm values of the [Backstage Application](https://github.com/pioneershahid/platform-engineering-lab/blob/main/gitops/argocd/apps/backstage.yaml). This promotion is manual. The Helm source revision `2.12.0` is the chart version.
+4. Merge the promotion PR into `main`. The `platform-root` Application watches `gitops/argocd/apps` on that branch. It reconciles the updated Backstage Application, which deploys the pinned image.
 
 ```bash
 sudo kubectl -n argocd get application platform-root backstage
@@ -63,7 +66,7 @@ Compare the observed digest with the PR and confirm the catalog loads at [Backst
 
 ## Promote or roll back an application digest
 
-[Application delivery](https://github.com/pioneershahid/platform-backstage/blob/main/docs/architecture.md#add-an-application) runs on GitHub-hosted Actions. A pull request or a manual dry run builds and checks the image. A publish from application `main` pushes the SHA tag to GHCR and opens a digest PR using the source repository's scoped `GITOPS_PR_TOKEN`.
+[Application delivery](architecture.md#add-an-application) runs on GitHub-hosted Actions. A pull request or a manual dry run builds and checks the image. A publish from application `main` pushes the SHA tag to GHCR and opens a digest PR using the source repository's scoped `GITOPS_PR_TOKEN`.
 
 Review the source commit, image digest and target file in the promotion PR. For node-service, the file is `gitops/applications/<name>/deployment.yaml`. For XApplication, it is `platform-apis/xapplication/claim/<name>.yaml`. Merge after confirming K3s can pull the GHCR package. CI has no cluster access. Argo CD follows platform `main`.
 

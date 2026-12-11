@@ -1,6 +1,8 @@
 # TechDocs CI and manual publishing
 
-The GitHub-hosted **TechDocs** workflow generates a static site and uploads the `techdocs-site` artifact for review. It checks the landing, architecture, status and metadata files. Find the artifact on the workflow run for the commit being reviewed. Backstage retains its local builder and publisher configuration.
+The [TechDocs workflow](https://github.com/pioneershahid/platform-engineering-lab/actions/workflows/techdocs.yml) builds from the root `mkdocs.yml` and `docs/`. It verifies key pages, including the Kyverno audit guide, and uploads the `techdocs-site` review artifact.
+
+The deployed Backstage backend reads the same sources from GitHub `main` via `backstage/catalog-info.yaml`. Its local builder runs MkDocs inside the container and publishes the generated site to local storage. After an image promotion, open **Backstage → Docs** and **Kyverno platform audit → Docs**. If either fails, inspect the backend logs for the TechDocs source URL and generation error.
 
 Treat external publication as a separate rollout. When a dedicated S3-compatible bucket and a protected LAN runner are available, publish an artifact from protected main, verify it, and then switch Backstage to `techdocs.builder: external`.
 
@@ -8,10 +10,13 @@ Treat external publication as a separate rollout. When a dedicated S3-compatible
 
 1. Choose a dedicated bucket, for example `platform-backstage-techdocs`, and approve its provisioning and retention. Floci at `http://192.168.1.33:4566` is a LAN-only candidate for the lab. Confirm the chosen store provides the needed object operations and acceptable durability. GitHub-hosted CI can build the site and hand off its artifact to a protected LAN runner or to an approved manual publisher.
 2. Give the publisher only required access to its documentation objects. Give Backstage a distinct read-only identity for the same destination. Store credentials in CI and Kubernetes secret stores, outside Git. For Floci, use emulator-only credentials and do not assume production IAM enforcement.
-3. From the `platform-backstage` repository root, install and pin a reviewed version of `@techdocs/cli` in the build environment. Run the generation below. Add `--no-docker` only when the runner already installs a supported MkDocs and `mkdocs-techdocs-core` toolchain.
+3. From the `platform-engineering-lab` repository root, run the generation below. Add `--no-docker` when the runner already installs a supported MkDocs and `mkdocs-techdocs-core` toolchain.
 
 ```bash
-techdocs-cli generate --source-dir . --output-dir site --etag "$(git rev-parse HEAD)"
+source_dir="$(mktemp -d)"
+cp -R mkdocs.yml docs "$source_dir/"
+npx --yes --package '@techdocs/cli@1.15.0' techdocs-cli generate \
+  --source-dir "$source_dir" --output-dir site --etag "$(git rev-parse HEAD)"
 ```
 
 4. In an authorized environment that can reach the target, publish the artifact for the `backstage` Component. Set `TECHDOCS_BUCKET` to the approved bucket and `AWS_REGION` to its signing region. Supply the publisher identity via the environment or workload credentials.

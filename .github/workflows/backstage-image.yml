@@ -5,11 +5,21 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'backstage/**'
+      - '.github/workflows/backstage-image.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
+
+env:
+  IMAGE: ghcr.io/pioneershahid/platform-backstage-app
+
+defaults:
+  run:
+    working-directory: backstage
 
 jobs:
   build:
@@ -49,22 +59,22 @@ jobs:
         id: image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: packages/backend/Dockerfile
+          context: backstage
+          file: backstage/packages/backend/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}-app:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository }}-app:latest
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:latest
 
       - name: Report image digest for GitOps
         env:
-          IMAGE: ghcr.io/${{ github.repository }}-app
           DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           {
             echo "## Backstage image"
             echo
             echo "\`${IMAGE}@${DIGEST}\`"
+            echo "Tag: \`sha-${GITHUB_SHA}\`"
             echo
-            echo "Update the image tag and digest in the platform repository's \`gitops/argocd/apps/backstage.yaml\`."
+            echo "Open a PR against main updating the image tag and digest in \`gitops/argocd/apps/backstage.yaml\`."
           } >> "$GITHUB_STEP_SUMMARY"

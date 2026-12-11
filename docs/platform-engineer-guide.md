@@ -2,6 +2,8 @@
 
 The platform repository owns XRDs, compositions, and Argo CD paths. The Backstage repository owns the Ingestor config, app packages, and developer documentation. Start from the [API inventory and release prerequisites](portal-api-design.md).
 
+For the next bucket release, follow the [reviewed retirement and activation sequence](xbucket-rollout.md).
+
 ## Design a small contract
 
 1. Confirm the backing service with read-only checks. Use the actual provider CRD to check the Kubernetes schema, including required fields, versions, and delete behavior. For native K3s objects, identify the scoped Crossplane controller RBAC first.

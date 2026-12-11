@@ -30,7 +30,7 @@ All drafts under `platform-apis/<api>/draft` have no Kustomize or Argo CD regist
 
 The draft preserves the existing XBucket default `us-east-1`. The older raw form used `eu-west-1`. The installed provider-aws v0.60.0 Bucket schema **requires** `spec.forProvider.locationConstraint`. Its `GenerateCreateBucketInput` skips the S3 `CreateBucketConfiguration` when the field is `us-east-1`, so the wire request omits the location while the managed resource stays valid. The draft uses `acl: private` with all four public-access blocks and adds the `owner` label from the generated catalog owner annotation. Unchecked versioning leaves the provider field absent. The draft does not suspend previously enabled versioning.
 
-The draft preserves the Composition name and composed-resource name `bucket`. Test a CompositionRevision with a distinct bucket name before changing the revision used by `demo-bucket`. Review update policy and pin or preserve its last known-good revision before a future change if needed. The two raw Bucket manifests stay unchanged. [Pinned provider implementation](https://raw.githubusercontent.com/crossplane-contrib/provider-aws/v0.60.0/pkg/clients/s3/bucket.go)
+The draft preserves the Composition name and composed-resource name `bucket`. The [rollout proposal](xbucket-rollout.md) removes `demo-bucket` from Git before retiring it and promotes the new pipeline under the same Composition name after retirement. The two raw Bucket manifests stay unchanged. [Pinned provider implementation](https://raw.githubusercontent.com/crossplane-contrib/provider-aws/v0.60.0/pkg/clients/s3/bucket.go)
 
 ### Release prerequisites
 

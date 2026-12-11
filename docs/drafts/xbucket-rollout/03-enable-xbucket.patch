@@ -1,0 +1,194 @@
+diff --git a/platform-apis/xbucket/definition/definition.yaml b/platform-apis/xbucket/definition/definition.yaml
+--- a/platform-apis/xbucket/definition/definition.yaml
++++ b/platform-apis/xbucket/definition/definition.yaml
+@@ -1,37 +1,50 @@
+-apiVersion: apiextensions.crossplane.io/v2
+-kind: CompositeResourceDefinition
+-metadata:
+-  name: xbuckets.platform.io
+-  annotations:
+-    terasky.backstage.io/target-path: platform-apis/xbucket/claim
+-    terasky.backstage.io/create-kustomization-file: "true"
+-spec:
+-  scope: Cluster
+-  group: platform.io
+-  names:
+-    kind: XBucket
+-    plural: xbuckets
+-  versions:
+-    - name: v1alpha1
+-      served: true
+-      referenceable: true
+-      schema:
+-        openAPIV3Schema:
+-          type: object
+-          properties:
+-            spec:
+-              type: object
+-              properties:
+-                provider:
+-                  type: string
+-                  enum:
+-                    - aws
+-                  default: aws
+-                name:
+-                  type: string
+-                  minLength: 3
+-                region:
+-                  type: string
+-                  default: us-east-1
+-              required:
+-                - name
++apiVersion: apiextensions.crossplane.io/v2
++kind: CompositeResourceDefinition
++metadata:
++  name: xbuckets.platform.io
++  annotations:
++    terasky.backstage.io/add-to-catalog: "true"
++    terasky.backstage.io/target-path: platform-apis/xbucket/claim
++    terasky.backstage.io/create-kustomization-file: "true"
++    terasky.backstage.io/template-description: Request a private S3 bucket on the Floci lab endpoint.
++spec:
++  scope: Cluster
++  group: platform.io
++  names:
++    kind: XBucket
++    plural: xbuckets
++  versions:
++    - name: v1alpha1
++      served: true
++      referenceable: true
++      schema:
++        openAPIV3Schema:
++          type: object
++          properties:
++            spec:
++              type: object
++              x-kubernetes-validations:
++                - rule: self.name == oldSelf.name
++                  message: An existing bucket name cannot change.
++                - rule: self.region == oldSelf.region
++                  message: An existing bucket region cannot change.
++              required: [name]
++              properties:
++                provider:
++                  type: string
++                  enum: [aws]
++                  default: aws
++                name:
++                  type: string
++                  description: External bucket name. Choose a unique lowercase DNS label.
++                  minLength: 3
++                  maxLength: 63
++                  pattern: '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
++                region:
++                  type: string
++                  enum: [us-east-1, us-east-2, eu-west-1, eu-west-2, eu-north-1]
++                  default: us-east-1
++                versioning:
++                  type: boolean
++                  description: Enable object versioning. Leave unchecked to omit the versioning setting.
++                  default: false
+diff --git a/platform-apis/xbucket/definition/composition.yaml b/platform-apis/xbucket/definition/composition.yaml
+--- a/platform-apis/xbucket/definition/composition.yaml
++++ b/platform-apis/xbucket/definition/composition.yaml
+@@ -1,38 +1,61 @@
+-apiVersion: apiextensions.crossplane.io/v1
+-kind: Composition
+-metadata:
+-  name: xbucket-floci
+-  labels:
+-    platform.io/provider: aws
+-    platform.io/environment: floci
+-spec:
+-  compositeTypeRef:
+-    apiVersion: platform.io/v1alpha1
+-    kind: XBucket
+-  mode: Pipeline
+-  pipeline:
+-    - step: patch-and-transform
+-      functionRef:
+-        name: function-patch-and-transform
+-      input:
+-        apiVersion: pt.fn.crossplane.io/v1beta1
+-        kind: Resources
+-        resources:
+-          - name: bucket
+-            base:
+-              apiVersion: s3.aws.crossplane.io/v1beta1
+-              kind: Bucket
+-              metadata:
+-                annotations:
+-                  crossplane.io/external-name: replace-me
+-              spec:
+-                deletionPolicy: Delete
+-                forProvider:
+-                  locationConstraint: us-east-1
+-                providerConfigRef:
+-                  name: floci
+-            patches:
+-              - fromFieldPath: spec.name
+-                toFieldPath: metadata.annotations[crossplane.io/external-name]
+-              - fromFieldPath: spec.region
+-                toFieldPath: spec.forProvider.locationConstraint
++apiVersion: apiextensions.crossplane.io/v1
++kind: Composition
++metadata:
++  name: xbucket-floci
++  labels:
++    platform.io/provider: aws
++    platform.io/environment: floci
++spec:
++  compositeTypeRef:
++    apiVersion: platform.io/v1alpha1
++    kind: XBucket
++  mode: Pipeline
++  pipeline:
++    - step: render
++      functionRef:
++        name: function-go-templating
++      input:
++        apiVersion: gotemplating.fn.crossplane.io/v1beta1
++        kind: GoTemplate
++        source: Inline
++        inline:
++          template: |
++            {{- $xr := .observed.composite.resource -}}
++            {{- $ownerRef := "" -}}
++            {{- with $xr.metadata.annotations -}}
++              {{- $ownerRef = index . "terasky.backstage.io/owner" | default "group:default/platform-team" -}}
++            {{- end -}}
++            {{- $ownerRef = $ownerRef | default "group:default/platform-team" -}}
++            {{- $owner := regexReplaceAll "^([^:/]+:)?([^:/]+/)?" $ownerRef "" -}}
++            {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $owner) -}}
++              {{- fail "Owner must resolve to a lowercase Kubernetes label value" -}}
++            {{- end -}}
++            apiVersion: s3.aws.crossplane.io/v1beta1
++            kind: Bucket
++            metadata:
++              annotations:
++                gotemplating.fn.crossplane.io/composition-resource-name: bucket
++                crossplane.io/external-name: {{ $xr.spec.name | quote }}
++              labels:
++                owner: {{ $owner | quote }}
++                platform.io/managed: "true"
++            spec:
++              deletionPolicy: Delete
++              providerConfigRef:
++                name: floci
++              forProvider:
++                # The CRD requires this field. v0.60.0 omits it from CreateBucket in us-east-1.
++                locationConstraint: {{ $xr.spec.region | default "us-east-1" | quote }}
++                acl: private
++                publicAccessBlockConfiguration:
++                  blockPublicAcls: true
++                  ignorePublicAcls: true
++                  blockPublicPolicy: true
++                  restrictPublicBuckets: true
++                {{- if $xr.spec.versioning }}
++                versioningConfiguration:
++                  status: Enabled
++                {{- end }}
++    - step: mark-ready
++      functionRef:
++        name: function-auto-ready

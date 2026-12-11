@@ -4,16 +4,16 @@ The BackStack workshop demonstrates five concepts that fit the lab. Its Crosspla
 
 ## Floci endpoint verification
 
-Signed, read-only AWS CLI calls used dummy emulator credentials, region `us-east-1`, and the explicit endpoint `http://192.168.1.33:4566`. No messages, item bodies, or secret values were read.
+AWS CLI calls used the explicit endpoint `http://192.168.1.33:4566`, region `us-east-1`, and `--no-sign-request`. Tests only wrote to newly created resources with unique probe names.
 
-| Service | Successful calls | What still needs verification |
+| Service | Successful calls on this instance | What still needs verification |
 | --- | --- | --- |
-| S3 | ListBuckets, GetBucketLocation, GetBucketAcl, GetPublicAccessBlock, GetBucketVersioning. The existing `first-bucket` had a null/default location, owner-only ACL, versioning Enabled, and all four public-access flags true. | The draft XBucket reconciliation, optional versioning behavior when updating, and other listed regions. |
-| SQS | ListQueues returned an empty array in `us-east-1`. The cluster serves `sqs.aws.crossplane.io/v1beta1` Queue. | Queue creation, visibility timeout read-back, and message send/receive. |
-| DynamoDB | ListTables returned existing tables. DescribeTable showed an ACTIVE table with PAY_PER_REQUEST and a HASH key. The cluster serves `dynamodb.aws.crossplane.io/v1alpha1` Table. | Draft managed-resource creation, type N keys, and application item reads/writes. |
-| SNS, STS, SSM, Secrets Manager, RDS, Lambda | List/Describe succeeded for the corresponding service. STS GetCallerIdentity returned an emulator account. | Provisioning and data-plane support. No XRDs are drafted for these services. |
+| S3 | Created a bucket using the default location, verified its owner-only ACL, set and read all four public-access controls, and uploaded, retrieved, and removed a test object. A second bucket probe also set and confirmed versioning. | Reconciliation through the draft XBucket composition, other regions, and versioning transitions after enabling it. |
+| SQS | Created a standard queue, read back a 30-second visibility timeout, and sent, received, and deleted a test message. | Reconciliation through the draft XQueue composition. FIFO and redrive are outside this draft and unverified. |
+| DynamoDB | Created an on-demand table with a numeric HASH key and put, read, and deleted a test item. A read-only check had previously found an existing active on-demand table with a string HASH key. | Reconciliation through the draft XDatabase composition. Secondary indexes and Streams are outside this draft and unverified. |
+| SNS, SSM, RDS, Lambda | Read-only list or describe operations succeeded. | Resource creation and data-plane support are unverified. |
 
-The probe demonstrates these operations on the installed instance. Package-wide support depends on version and configuration. [Floci upstream](https://github.com/floci-io/floci)
+The probe run created and then removed the S3 bucket, SQS queue, and DynamoDB table named `probe-20261211113222237`. The S3 retest created and removed `probe-20261211113442292` after the initial harness expected a `KeyCount` field that Floci omitted for an empty bucket. Corresponding list operations confirmed that all probe resources were absent after cleanup. The disposable S3 objects, SQS message, and DynamoDB item were removed during the checks. No credentials were used for the emulator calls. [Floci upstream](https://github.com/floci-io/floci)
 
 ## Draft APIs and generated forms
 

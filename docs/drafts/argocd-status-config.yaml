@@ -1,0 +1,6 @@
+# Review draft. Outside the active Argo CD source paths.
+platformArgoStatus:
+  clusterName: k3s-lab
+  namespace: argocd
+  uiBaseUrl: http://argocd.platform.home.arpa
+  allowedApplications: [backstage, aws-buckets, platform-api-xbucket-claim]

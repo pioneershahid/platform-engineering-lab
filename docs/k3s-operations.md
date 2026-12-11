@@ -18,9 +18,13 @@ sudo kubectl -n backstage rollout status deployment/backstage --timeout=120s
 sudo kubectl -n backstage get deployment backstage -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 
+If the image switches TechDocs to the external builder, publish a verified site first. Add the approved `TECHDOCS_BUCKET`, `TECHDOCS_REGION`, and `TECHDOCS_S3_ENDPOINT` values to the Backstage deployment and arrange read-only access. Confirm the Docs view when testing that image.
+
 Compare the observed digest with the PR and confirm the catalog loads at [Backstage](http://backstage.platform.home.arpa). Roll back via an approved Git revert of the image change or a PR restoring the last known-good tag and digest. Check plugin database migration compatibility before rolling back across versions. Direct edits to the Deployment can be reverted by Argo CD self-healing.
 
 ## Back up and restore PostgreSQL
+
+The [scheduled backup design](postgresql-backup-cronjob.md) includes a suspended CronJob manifest under `docs/drafts/`. Continue to use the approved manual procedure below until a separate rollout enables and tests scheduled backups.
 
 Backstage uses PostgreSQL 15 in StatefulSet `backstage-postgresql`, database and role `backstage`. Its 5 GiB `local-path` PVC is pinned to `platform-control-plane`. The cluster inspection found no CronJobs. No backup process is documented in Git, and an external or manual backup is unverified.
 

@@ -7,6 +7,6 @@ metadata:
   annotations:
     terasky.backstage.io/owner: group:default/platform-team
 spec:
-  image: nginx:1.28-alpine
+  image: ghcr.io/pioneershahid/platform-engineering-lab@sha256:7f76e225ef53a79ad96d61872b0d6cffae9d81b60c9eead4562a285e1e29e038
   port: 80
   replicas: 1

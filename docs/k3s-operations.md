@@ -1,0 +1,70 @@
+# K3s operations runbook
+
+Connect to the control plane with `ssh ubuntu@192.168.1.89`. The following inventory commands are read-only.
+
+```bash
+sudo kubectl get nodes
+sudo kubectl -n argocd get applications
+sudo kubectl -n backstage get deploy,statefulset,pods,pvc
+```
+
+## Promote or roll back the Backstage image
+
+The app repository's **Build and publish Backstage** GitHub Actions workflow publishes `ghcr.io/pioneershahid/platform-backstage-app` with a `sha-<commit>` tag and reports the digest. For an approved promotion, change both the tag and digest in [the Backstage Application](../gitops/argocd/apps/backstage.yaml), review the PR, and merge it into the platform repo's `main`. The Helm source revision `2.12.0` is the chart version. Argo CD picks up the image values through `platform-root`.
+
+```bash
+sudo kubectl -n argocd get application platform-root backstage
+sudo kubectl -n backstage rollout status deployment/backstage --timeout=120s
+sudo kubectl -n backstage get deployment backstage -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
+
+Compare the observed digest with the PR and confirm the catalog loads at [Backstage](http://backstage.platform.home.arpa). Roll back via an approved Git revert of the image change or a PR restoring the last known-good tag and digest. Check plugin database migration compatibility before rolling back across versions. Direct edits to the Deployment can be reverted by Argo CD self-healing.
+
+## Back up and restore PostgreSQL
+
+Backstage uses PostgreSQL 15 in StatefulSet `backstage-postgresql`, database and role `backstage`. Its 5 GiB `local-path` PVC is pinned to `platform-control-plane`. The cluster inspection found no CronJobs. No backup process is documented in Git, and an external or manual backup is unverified.
+
+An approved backup can use the container's PostgreSQL tools and its existing credentials. Run these commands on the Ubuntu control plane. The custom-format archive contains application data. Copy it to restricted, encrypted storage outside the VM and record the Backstage image digest and PostgreSQL major version with it.
+
+```bash
+umask 077
+backup=$(mktemp /tmp/backstage-pg.XXXXXXXX)
+sudo kubectl -n backstage exec backstage-postgresql-0 -c postgresql -- \
+  sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h 127.0.0.1 -U backstage -Fc backstage' \
+  > "$backup"
+test -s "$backup"
+sudo kubectl -n backstage exec -i backstage-postgresql-0 -c postgresql -- \
+  pg_restore --list < "$backup"
+sha256sum "$backup"
+printf 'Backup file: %s\n' "$backup"
+```
+
+Continue only if `pg_dump` exits successfully, the file is nonempty, and `pg_restore --list` can read it. Use `scp ubuntu@192.168.1.89:/tmp/<printed-file> <private-local-directory>` from the workstation. Compare the checksum after transfer, then remove the temporary copy under the approved backup procedure. A database dump covers the `backstage` database. Preserve credentials and recreation instructions through the platform's separate secret and infrastructure recovery process.
+
+Restore first into a disposable PostgreSQL 15 server with an empty database owned by role `backstage`. Use a PostgreSQL client compatible with the source major version and supply credentials through a protected password file or interactive prompt. Set `RESTORE_HOST` to the approved disposable host and `BACKUP_FILE` to the transferred archive. A live restore requires separate approval, a maintenance window, and a fresh backup.
+
+```bash
+pg_restore --list "$BACKUP_FILE"
+pg_restore --host "$RESTORE_HOST" --username backstage \
+  --dbname backstage_restore --no-owner --no-acl --exit-on-error --single-transaction "$BACKUP_FILE"
+psql --host "$RESTORE_HOST" --username backstage --dbname backstage_restore -c '\dt'
+```
+
+Verify the restored schemas and start an isolated instance using the matching Backstage image before planning a production recovery. The backup and restore commands are documented for an operator to execute with approval. Execution and recovery are unverified. [PostgreSQL 15 pg_dump](https://www.postgresql.org/docs/15/app-pgdump.html) · [PostgreSQL 15 pg_restore](https://www.postgresql.org/docs/15/app-pgrestore.html)
+
+## Diagnose Argo CD and Vault/ESO
+
+```bash
+sudo kubectl -n argocd get application platform-root aws-buckets test-app vault-config
+sudo kubectl -n argocd get application test-app -o jsonpath='{.status.conditions[*].message}'
+sudo kubectl -n argocd get deployment argocd-applicationset-controller
+sudo kubectl get crd applicationsets.argoproj.io clusterpolicies.kyverno.io
+sudo kubectl -n default get secretstore vault
+sudo kubectl -n default get externalsecret demo-secret
+sudo kubectl -n default describe externalsecret demo-secret
+sudo kubectl -n vault get pods
+```
+
+- **Argo CD:** Compare `platform-root`'s observed Git revision with GitHub `main`. Check the child Application's source path at that revision. Live `test-app` reports `ComparisonError` because `gitops/applications/test-app` does not exist. The ApplicationSet controller was Ready and its CRD was present during inspection.
+- **Vault/ESO:** The `vault` SecretStore was Ready while `ExternalSecret/demo-secret` was `Ready=False` with `SecretSyncedError`. The store uses KV v2 mount `secret`, key `demo`, property `message`. Check the managed path and token configuration with an authorized operator without printing token or secret data. A stale Kubernetes Secret or a running consumer pod can coexist with a failed refresh. The chart runs memory-backed Vault dev mode, so a restart can remove data.
+- **Policy and portal:** The Kyverno `clusterpolicies.kyverno.io` CRD was absent. The portal uses guest access and an allow-all permission policy in the deployed app source, and its Traefik route uses the HTTP `web` entrypoint.

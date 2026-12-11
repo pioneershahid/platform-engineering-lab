@@ -1,44 +1,31 @@
-# Evolve the XBucket API
+# Add or change a platform API
 
-The platform repository owns the Crossplane API and GitOps targets. Backstage's Kubernetes Ingestor reads the XRD from `k3s-lab` and uses the schema to generate a Scaffolder template for an eligible XRD. `XBucket` is a cluster-scoped Crossplane v2 resource.
+The platform repository owns XRDs, compositions, and Argo CD paths. The Backstage repository owns the Ingestor config, app packages, and developer documentation. Start from the [API inventory and release prerequisites](portal-api-design.md).
 
-| Path | Role |
-| --- | --- |
-| [Definition](../platform-apis/xbucket/definition/definition.yaml) | `xbuckets.platform.io`, serving `platform.io/v1alpha1`. Its target-path annotation points to `platform-apis/xbucket/claim`. |
-| [Composition](../platform-apis/xbucket/definition/composition.yaml) | `xbucket-floci` maps `spec.name` to the external bucket name and `spec.region` to the Bucket region. It uses `ProviderConfig/floci`. |
-| [Example XBucket](../platform-apis/xbucket/claim/demo-bucket.yaml) | Existing cluster-scoped resource for testing compatibility. Include each requested XBucket in the claim Kustomize build. |
-| [Definition Application](../gitops/argocd/apps/platform-api-xbucket.yaml) and [claim Application](../gitops/argocd/apps/platform-api-xbucket-claim.yaml) | Reconcile the API and instances from separate paths. |
+## Design a small contract
 
-## Review a schema change
-
-1. Edit `spec.versions[].schema.openAPIV3Schema.properties.spec` in the XRD. For example, a description on `region` can explain the Floci default without changing the API contract. Treat changes to required fields, enums, defaults, and field names as compatibility changes. Check the existing `demo-bucket` and any other XBucket instances.
-2. Update the composition when a new field affects the underlying Bucket. Review the rendered provider config, field mapping, deletion policy and external resource name. Floci at `192.168.1.33:4566` is the current backend.
-3. Build both Kustomize directories from the repo root on a workstation with `kubectl`. These commands just render local files.
+1. Confirm the backing service with read-only checks. Use the actual provider CRD to check the Kubernetes schema, including required fields, versions, and delete behavior. For native K3s objects, identify the scoped Crossplane controller RBAC first.
+2. Write the XRD and Composition under `platform-apis/<api>/draft`. Use a few schema fields with useful descriptions, enums, defaults, and stable external identities. Choose object scope to match what the composition owns. Use a unique logical name for each composed resource.
+3. Opt the XRD in with `terasky.backstage.io/add-to-catalog: "true"`. Set `terasky.backstage.io/target-path: platform-apis/<api>/claim` and `terasky.backstage.io/create-kustomization-file: "true"`. The Ingestor configuration already sets the Git repository, target branch, and `backstage/` branch prefix.
+4. Review the existing `demo-bucket` before changing the XBucket XRD or revision. A schema edit can change the form and API defaults. A composition edit changes what Crossplane produces. Check immutable names and regions, an existing XBucket's revision, resource identity, and retention.
+5. For a separately approved release, place promoted definitions and claims in their GitOps paths. Confirm dependencies exist before Argo CD reconciles the definitions. Render both Kustomization directories locally once they exist.
 
 ```bash
 kubectl kustomize platform-apis/xbucket/definition
 kubectl kustomize platform-apis/xbucket/claim
 ```
 
-## Verify the generated form
+## Verify a generated form
 
-The installed Kubernetes Ingestor 4.3.0 defaults `ingestAllXRDs` to false. The app config leaves it unset, and the current XBucket XRD has no `terasky.backstage.io/add-to-catalog` annotation. Before testing the form, have an authorized reviewer approve a GitOps change adding `terasky.backstage.io/add-to-catalog: "true"` to that XRD. This opts in one API.
-
-1. After an approved change reaches GitOps, check the Applications and the XRD on `ssh ubuntu@192.168.1.89`.
+1. Check the live XRD status and annotation on the control plane with `ssh ubuntu@192.168.1.89`. For XBucket use the existing Argo CD Applications.
 
 ```bash
 sudo kubectl -n argocd get application platform-api-xbucket platform-api-xbucket-claim
-sudo kubectl get xrd xbuckets.platform.io
 sudo kubectl get xrd xbuckets.platform.io -o yaml
 ```
 
-2. In Backstage **Create**, find the template generated for `XBucket`. Confirm that fields, defaults, and required inputs match the reviewed schema. The resource metadata name and `spec.name` serve different purposes. The latter becomes the external bucket name.
-3. With approval to create a test PR, use a unique test name and select the option to send the manifest to Git. Review the PR against `main`. It must add a cluster-scoped `platform.io/v1alpha1` XBucket under `platform-apis/xbucket/claim`. If it changes `kustomization.yaml`, verify the change preserves `demo-bucket.yaml` and any existing references. Build the PR branch's claim directory locally before merging. Existing resources can be pruned if their references disappear.
-4. After an approved merge, confirm the claim Application is `Synced` and `Healthy`, the XBucket reaches `Synced=True` and `Ready=True`, and the composed Bucket uses `floci`. Check the ingested entity and Crossplane Resources view in Backstage.
+2. After an Ingestor refresh, find the form in **Create**. Check metadata name, Owner picker, namespace where applicable, required schema fields, defaults, enum choices, and Git publication. For XApplication the installed plugin exposes a free-text namespace field. The composition rejects requests outside `platform-apps`; enforce the same rule in PR review and the Argo CD project.
+3. With approval, submit a unique test request to Git. Check the generated manifest, source annotation, expected path, and branch. Build the claim branch locally and confirm existing Kustomize entries such as `demo-bucket.yaml` are preserved.
+4. After an approved merge, verify the revision, observed resource conditions, and underlying service. Confirm catalog discovery and visibility with a read-only user. Record follow-up actions in [the portal design](portal-api-design.md).
 
-```bash
-sudo kubectl get xbuckets.platform.io
-sudo kubectl get buckets.s3.aws.crossplane.io
-```
-
-The existing `demo-bucket` XBucket and composed Bucket were Ready. The generated form through PR review and merge remains unverified.
+> Screenshot placeholder — generated form and Argo CD/Crossplane status for an approved test.

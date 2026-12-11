@@ -1,0 +1,41 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xapplications.platform.io
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/target-path: platform-apis/xapplication/claim
+    terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Deploy an existing container image in the platform-apps namespace on K3s.
+spec:
+  scope: Namespaced
+  group: platform.io
+  names:
+    kind: XApplication
+    plural: xapplications
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: Existing container image accessible to K3s. Prefer a digest for repeatable rollbacks.
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                  default: 8080
+                replicas:
+                  type: integer
+                  enum: [1, 2, 3]
+                  default: 1

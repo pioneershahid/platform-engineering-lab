@@ -271,7 +271,7 @@ The frontend provides a Web Crypto `getRandomValues`-based `randomUUID` fallback
 
 ### Custom Backstage frontend image
 
-The [image workflow](.github/workflows/backstage-image.yml) builds changes to `backstage/` on `main` and publishes `ghcr.io/pioneershahid/platform-backstage-app`. Promote the reported commit tag and digest in a PR updating `gitops/argocd/apps/backstage.yaml`. Argo CD deploys the pinned image when the PR merges into `main`. See [promotion and rollback](docs/k3s-operations.md#promote-or-roll-back-the-backstage-image).
+The [image workflow](.github/workflows/backstage-image.yml) builds changes to `backstage/` on `main`, publishes `ghcr.io/pioneershahid/platform-backstage-app`, and opens or updates a PR pinning the tag and digest in `gitops/argocd/apps/backstage.yaml`. Argo CD deploys the pinned image when the PR merges into `main`. See [promotion and rollback](docs/k3s-operations.md#promote-or-roll-back-the-backstage-image).
 
 The production app config reads public URLs and the PostgreSQL connection from environment variables provided by the chart. Its static catalog locations point to the Backstage repo; changes to app configuration require a new image, while edits to catalog/template source files are read from the repo. Crossplane-generated claim pull requests and the GitOps application template use the `backstage-github` Secret. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
 

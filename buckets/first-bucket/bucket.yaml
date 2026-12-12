@@ -1,3 +1,4 @@
+# Raw S3 Bucket skeleton for the manual workflow. Changes affect the resource proposed for Crossplane and Floci.
 apiVersion: s3.aws.crossplane.io/v1beta1
 kind: Bucket
 metadata:
@@ -6,7 +7,7 @@ metadata:
     owner: platform-team
     managed-by: backstage
 spec:
-  deletionPolicy: Delete
+  deletionPolicy: Orphan
   forProvider:
     acl: private
     locationConstraint: us-east-1

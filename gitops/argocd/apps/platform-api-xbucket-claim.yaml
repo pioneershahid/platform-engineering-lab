@@ -25,3 +25,4 @@ spec:
         maxDuration: 2m
     syncOptions:
       - SkipDryRunOnMissingResource=true
+      - PruneLast=true

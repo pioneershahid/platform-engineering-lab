@@ -20,3 +20,13 @@ The Backstage template creates a Node service repository and opens a GitOps pull
 ## Optional Proxmox modules
 
 The Backstage repository contains module source and backend setup snippets for Proxmox VM and container actions. Integrating those modules requires generated workspace packages, backend registration, an OpenTofu binary, persistent state storage, a scoped Proxmox credential, and an available VM or LXC template. The Golden Path Service rollout uses the existing K3s cluster.
+
+Once the modules are installed, store the runtime values in a Kubernetes Secret named `backstage-proxmox` in the `backstage` namespace. Add three `valueFrom.secretKeyRef` mappings under `backstage.extraEnvVars` in `gitops/argocd/apps/backstage.yaml`, using these Secret keys and environment variable names:
+
+| Key and environment variable | Value |
+| --- | --- |
+| `PROXMOX_URL` | HTTPS base URL of the Proxmox server, including port `8006` |
+| `PROXMOX_TOKEN_ID` | API token ID in the form `user@realm!tokenname` |
+| `PROXMOX_TOKEN_SECRET` | The Proxmox API token's secret value |
+
+Load the `proxmox` config from the Backstage backend setup snippet, which reads those environment variables. Keep the token values in the cluster or an external secret store. The GitOps manifest contains the Secret name and key references. Restart the Backstage deployment after rotating an environment-backed Secret.

@@ -18,8 +18,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-backstage-app
-            tag: sha-ffa42ce3aae3844c277971cbfab6627ad69f2ee9
-            digest: sha256:b7e0990c933672d86d21b2f657e0154737dd3be4f9fb406c206fef8479d2100a
+            tag: sha-958e9b8748803843e2717a7a1a6fa3ad155a43c3
+            digest: sha256:733c864ecfa35f5d820c4c806e26618f9edd21680afd71892ebf44092f52abab
           args:
             - --config
             - /app/app-config.yaml
@@ -35,6 +35,22 @@ spec:
                 secretKeyRef:
                   name: backstage-github
                   key: token
+
+            - name: PROXMOX_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-proxmox
+                  key: PROXMOX_URL
+            - name: PROXMOX_TOKEN_ID
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-proxmox
+                  key: PROXMOX_TOKEN_ID
+            - name: PROXMOX_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-proxmox
+                  key: PROXMOX_TOKEN_SECRET
           podLabels:
             backstage.io/kubernetes-id: backstage
           startupProbe:

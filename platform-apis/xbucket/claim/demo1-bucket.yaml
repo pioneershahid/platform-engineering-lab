@@ -1,0 +1,14 @@
+apiVersion: platform.io/v1alpha1
+kind: XBucket
+metadata:
+  name: demo1-bucket
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm
+spec:
+  name: test-app-bucket
+  provider: aws
+  region: us-east-1
+  versioning: true
+  crossplane:
+    compositionRef:
+      name: xbucket-floci

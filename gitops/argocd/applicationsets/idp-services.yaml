@@ -1,0 +1,46 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: idp-services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+        revision: main
+        files:
+          - path: gitops/idp/services/k3s-local/*.yaml
+        values:
+          cluster: in-cluster
+    - git:
+        repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+        revision: main
+        files:
+          - path: gitops/idp/services/eks/*.yaml
+        values:
+          cluster: eks
+  template:
+    metadata:
+      name: 'idp-{{ .repository }}'
+      labels:
+        idp.io/managed: "true"
+    spec:
+      project: idp-services
+      source:
+        repoURL: 'https://github.com/pioneershahid/{{ .repository }}.git'
+        targetRevision: main
+        path: deploy/chart
+      destination:
+        name: '{{ .values.cluster }}'
+        namespace: 'idp-svc-{{ .repository }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: restricted

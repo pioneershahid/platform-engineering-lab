@@ -3,13 +3,13 @@ kind: XApplication
 metadata:
   annotations:
     terasky.backstage.io/source-info: '{"pushToGit":true,"gitBranch":"main","gitRepo":"github.com?owner=pioneershahid&repo=platform-engineering-lab","gitLayout":"custom","basePath":""}'
-    terasky.backstage.io/add-to-catalog: 'true'
+    terasky.backstage.io/add-to-catalog: "true"
     terasky.backstage.io/owner: group:default/platform-team
     terasky.backstage.io/system: dev
     terasky.backstage.io/source-file-url: https://github.com/pioneershahid/platform-engineering-lab/blob/main/platform-apis/xapplication/claim/first-xapplication-web.yaml
   name: first-xapplication-web
-  namespace: dev
+  namespace: platform-apps
 spec:
   image: nginx:1.29
-  port: 8080
+  port: 80
   replicas: 1

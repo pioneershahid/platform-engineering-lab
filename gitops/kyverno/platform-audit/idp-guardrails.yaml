@@ -1,0 +1,142 @@
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: idp-preview-namespace-defaults
+spec:
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: idp-namespace
+      expression: object.metadata.name.startsWith('pr-') || object.metadata.name.startsWith('idp-svc-')
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{metadata: Object.metadata{
+            labels: object.metadata.name.startsWith('pr-') ?
+              {'pod-security.kubernetes.io/enforce': 'restricted', 'idp.io/preview': 'true', 'idp.io/app': string(object.metadata.name)} :
+              {'pod-security.kubernetes.io/enforce': 'restricted'},
+            annotations: object.metadata.name.startsWith('pr-') ?
+              {'idp.io/ttl-hours': string(object.metadata.?annotations[?'idp.io/ttl-hours'].orValue('48'))} : {}
+          }}
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: idp-resources-require-owner
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [platform.io]
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [xdatabases, xbuckets, xqueues]
+  validations:
+    - expression: >-
+        object.metadata.?labels[?'idp.io/owner'].orValue('') != '' ||
+        object.metadata.?annotations[?'terasky.backstage.io/owner'].orValue('') != ''
+      message: Platform resources need an owner label or Backstage owner annotation.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: idp-resources-floci-only
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    objectSelector:
+      matchLabels:
+        idp.io/managed: "true"
+    resourceRules:
+      - apiGroups: [platform.io]
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [xdatabases, xbuckets, xqueues]
+  validations:
+    - expression: >-
+        object.spec.?crossplane.?compositionRef.?name.orValue('') ==
+          {'XDatabase': 'xdatabase-floci', 'XBucket': 'xbucket-floci', 'XQueue': 'xqueue-floci'}[object.kind] &&
+        (!has(object.spec.crossplane.compositionRevisionRef) ||
+          object.spec.crossplane.compositionRevisionRef.name.startsWith(object.spec.crossplane.compositionRef.name + '-'))
+      message: IDP resource requests must use the matching Floci composition and revision.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: idp-preview-ingress-host
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [ingresses]
+  matchConditions:
+    - name: preview-namespace
+      expression: request.namespace.startsWith('pr-')
+  validations:
+    - expression: >-
+        !has(object.spec.defaultBackend) && !has(object.spec.tls) &&
+        has(object.spec.rules) && size(object.spec.rules) > 0 &&
+        object.spec.rules.all(rule,
+          rule.?host.orValue('') == request.namespace + '.platform.home.arpa')
+      message: Preview ingress can serve only its assigned lab hostname.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: idp-preview-service-type
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [services]
+  matchConditions:
+    - name: preview-namespace
+      expression: request.namespace.startsWith('pr-')
+  validations:
+    - expression: >-
+        object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+        (!has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0)
+      message: Preview services must use ClusterIP without external IP addresses.
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: platform-xapplication-namespace
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [platform.io]
+        apiVersions: [v1alpha1]
+        operations: [CREATE]
+        resources: [xapplications]
+  validations:
+    - expression: request.namespace == 'platform-apps'
+      message: XApplication requests must be created in platform-apps.

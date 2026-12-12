@@ -1,0 +1,119 @@
+# Garbage-collects orphaned preview namespaces.
+#
+# ArgoCD removes a preview Application when its PR closes, but the namespace it created
+# (CreateNamespace=true) can outlive it. Every hour this job deletes preview namespaces
+# that are older than their idp.io/ttl-hours annotation AND whose Application no longer
+# exists. A preview whose PR is still open is never touched.
+#
+# Preview projects do not manage cluster-scoped platform resources.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: idp-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: preview-reaper
+  namespace: idp-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: preview-reaper
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: preview-reaper
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: preview-reaper
+subjects:
+  - kind: ServiceAccount
+    name: preview-reaper
+    namespace: idp-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: preview-reaper-argocd
+  namespace: argocd
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: preview-reaper-argocd
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: preview-reaper-argocd
+subjects:
+  - kind: ServiceAccount
+    name: preview-reaper
+    namespace: idp-system
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: preview-reaper
+  namespace: idp-system
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: preview-reaper
+          restartPolicy: Never
+          containers:
+            - name: reaper
+              image: alpine/k8s:1.37.3
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  now=$(date +%s)
+                  kubectl --request-timeout=15s get ns -l idp.io/preview=true -o json \
+                  | jq -r --argjson now "$now" '
+                      .items[]
+                      | select(
+                          ($now - (.metadata.creationTimestamp | fromdateiso8601))
+                          > ((.metadata.annotations["idp.io/ttl-hours"] // "48" | tonumber? // 48) * 3600)
+                        )
+                      | select(.metadata.name | startswith("pr-"))
+                      | select(.metadata.labels["idp.io/app"] == .metadata.name)
+                      | [.metadata.name, .metadata.uid]
+                      | @tsv' \
+                  | while IFS="$(printf '\t')" read -r ns uid; do
+                      if ! app=$(kubectl --request-timeout=15s -n argocd get application "$ns" --ignore-not-found -o name); then
+                        echo "skip $ns: application lookup failed" >&2
+                        continue
+                      fi
+                      if [ -n "$app" ]; then
+                        continue
+                      fi
+                      echo "deleting expired preview namespace $ns"
+                      jq -cn --arg uid "$uid" '{apiVersion:"v1", kind:"DeleteOptions", preconditions:{uid:$uid}}' \
+                        | kubectl --request-timeout=15s delete --raw "/api/v1/namespaces/$ns" -f -
+                    done
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

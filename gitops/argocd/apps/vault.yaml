@@ -22,6 +22,21 @@ spec:
         server:
           dev:
             enabled: true
+          postStart:
+            - /bin/sh
+            - -ec
+            - |
+              export VAULT_ADDR=http://127.0.0.1:8200
+              export VAULT_TOKEN="$VAULT_DEV_ROOT_TOKEN_ID"
+              for attempt in $(seq 1 30); do
+                if vault kv metadata get -mount=secret demo >/dev/null 2>&1 ||
+                   vault kv put -mount=secret -cas=0 demo message="hello from Vault" >/dev/null 2>&1; then
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Vault demo key could not be initialized" >&2
+              exit 1
           dataStorage:
             enabled: false
           resources:

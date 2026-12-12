@@ -4,7 +4,7 @@ Terraform provisions a small K3s management cluster on Proxmox. Cloud-init boots
 
 Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneershahid/platform-engineering-lab)
 
-Start with the [platform documentation](docs/index.md), the [Backstage development guide](backstage/README.md), or the [K3s operations runbook](docs/k3s-operations.md).
+Start with the [platform documentation](docs/index.md), the [Backstage development guide](https://github.com/pioneershahid/platform-backstage#readme), or the [K3s operations runbook](docs/k3s-operations.md).
 
 ## Target lab
 
@@ -26,14 +26,11 @@ At the last Proxmox inspection, the host had about 23 GiB total and 11 GiB avail
 - **Argo CD:** installed by server cloud-init; the root Application loads child Applications from `gitops/argocd/apps`.
 - **GitOps applications:** nginx with Prometheus exporter, kube-prometheus-stack, OpenTelemetry Collector, Vault (development mode), External Secrets Operator, Crossplane with AWS provider configuration for Floci, an `XBucket` API/example, a Vault secret consumer, and Backstage with PostgreSQL.
 
-Backstage runs a custom image built from `backstage/`. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications and Crossplane Resources. The backend includes search, Kubernetes Ingestor and Crossplane Resources. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. PostgreSQL uses a node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. The lab uses guest sign-in and ephemeral Vault development mode on a trusted LAN.
+Backstage runs a custom image built from the separate [platform-backstage](https://github.com/pioneershahid/platform-backstage) repository. The frontend includes Home, Search, Scaffolder, Kubernetes, Notifications, and Crossplane Resources; the backend includes search, Kubernetes Ingestor, and Crossplane Resources. Catalog entities, app configuration, and Scaffolder templates are owned by the Backstage repo. Ingested workload catalog entries are opt-in, Crossplane XRDs can generate claim templates, and Backstage's Kubernetes access remains read-only. PostgreSQL uses a persistent but node-local `local-path` volume. GitHub publishing requires the `backstage-github` Secret. Vault is intentionally ephemeral development mode with no persistent storage. Neither guest sign-in nor the Vault demo is suitable for real credentials or exposure outside a trusted LAN.
 
 ## Repository layout
 
 ```text
-backstage/                    portal source, configuration, catalog and templates
-docs/                        platform guides and TechDocs content
-.github/workflows/           image builds, application delivery and TechDocs
 gitops/
   argocd/                     bootstrap root and child Applications
   applications/               nginx and Vault-secret consumer workloads
@@ -44,7 +41,7 @@ platform-apis/
 terraform/                    Proxmox VMs and K3s bootstrap
 ```
 
-The root `mkdocs.yml` publishes the guides under `docs/`. Backstage app settings live under `backstage/`. The Argo CD Application manages the Helm release, image tag and digest, runtime Secret references, PostgreSQL, ServiceAccount and Kubernetes RBAC.
+Backstage source, application configuration, catalog entities, Scaffolder templates/skeletons, and the image workflow are maintained in `platform-backstage`. This repository owns the Argo CD/Helm deployment, image tag and digest, runtime secret references, PostgreSQL, ServiceAccount, and Kubernetes RBAC. Backstage-specific catalog, auth, CSP, and plugin configuration stays in the app repo; the chart does not embed a second copy of `appConfig`.
 
 ## Provisioning
 
@@ -190,7 +187,9 @@ Keep the CRD in place during future Argo CD upgrades. Confirm the ApplicationSet
 
 ## Backstage catalog, Kubernetes integration, and Golden Path
 
-Backstage config, catalog entries and the **Deploy Kubernetes Application (GitOps)** template live under `backstage/`. Production config reads the catalog and template from this repository's `main` branch. See the [catalog and plugins guide](docs/catalog-and-plugins.md) for details.
+The Backstage app repo owns `app-config.yaml`, `app-config.production.yaml`, `catalog-info.yaml`, example entities, and the `Deploy Kubernetes Application (GitOps)` Scaffolder template. Production config points to the catalog and template files in the app repo. `gitops/argocd/apps/backstage.yaml` owns the Helm release, pinned image, runtime environment, PostgreSQL, ServiceAccount, and cluster RBAC; it does not duplicate Backstage `appConfig`.
+
+The [Golden Path Service rollout](additionalREADME.md#gitops-rollout) describes service registration, admission policies, and labeled PR previews. K3s supplies metrics-server. Argo CD installs cert-manager and configures a lab `ClusterIssuer/my-ca-issuer`; clients need the lab CA in their trust store for certificates issued by it.
 
 The custom Kubernetes Ingestor is configured to ingest workloads only when explicitly annotated; Crossplane XRD/claim ingestion is enabled for the platform API. The Kubernetes plugin uses the in-cluster `backstage` ServiceAccount and read-only RBAC; Crossplane reads are restricted to the platform XBucket API, its S3 bucket resource, the XRD/composition, CRD metadata, and events. It cannot read Kubernetes Secrets or write resources. Kubernetes metrics lookup is explicitly disabled in the Backstage configuration, so the Kubernetes plugin does not show resource usage.
 
@@ -271,7 +270,7 @@ The frontend provides a Web Crypto `getRandomValues`-based `randomUUID` fallback
 
 ### Custom Backstage frontend image
 
-The [image workflow](.github/workflows/backstage-image.yml) builds changes to `backstage/` on `main`, publishes `ghcr.io/pioneershahid/platform-backstage-app`, and opens or updates a PR pinning the tag and digest in `gitops/argocd/apps/backstage.yaml`. Argo CD deploys the pinned image when the PR merges into `main`. See [promotion and rollback](docs/k3s-operations.md#promote-or-roll-back-the-backstage-image).
+The standalone Backstage app and its image workflow live in `pioneershahid/platform-backstage`. On pushes to `main`, that workflow installs dependencies, type-checks, builds the backend, and publishes `ghcr.io/pioneershahid/platform-backstage-app` with commit-specific and `latest` tags. It reports the image digest but does not deploy or write to this repository. The GHCR package is currently public; keep it public or configure image-pull credentials for unauthenticated cluster pulls. After each successful build, update the image repository, commit tag, and digest in `gitops/argocd/apps/backstage.yaml` and push this platform repository. Argo CD then deploys the pinned image.
 
 The production app config reads public URLs and the PostgreSQL connection from environment variables provided by the chart. Its static catalog locations point to the Backstage repo; changes to app configuration require a new image, while edits to catalog/template source files are read from the repo. Crossplane-generated claim pull requests and the GitOps application template use the `backstage-github` Secret. Keep this credential out of both Git repositories and do not grant the Backstage pod cluster-admin access.
 
@@ -296,10 +295,9 @@ These are Floci-only dummy values. Do not use them with AWS. Once the AWS provid
 
 ## One-time Vault/ESO demo
 
-Vault runs in insecure, ephemeral development mode with the default `root` token. After Vault and ESO are ready, seed the demo value and create the local Kubernetes token Secret (never commit either Secret):
+Vault runs in ephemeral development mode with the default `root` token. The startup hook seeds the synthetic demo value after each restart and preserves any existing value. Create the local Kubernetes token Secret once:
 
 ```powershell
-kubectl exec -n vault vault-0 -- vault kv put secret/demo message="hello from Vault"
 kubectl create secret generic vault-token -n default --from-literal=token=root
 ```
 
@@ -318,7 +316,7 @@ kubectl get externalsecret demo-secret -n default
 kubectl describe externalsecret demo-secret -n default
 ```
 
-The last live check found the `secret/demo` path missing from Vault after the dev-mode pod restarted. Re-run the `vault kv put` command after any Vault restart, then wait for `ExternalSecret/demo-secret` to report `Ready=True` before treating the consumer as a successful test. A previously-created Kubernetes Secret may remain even while the latest ESO refresh is failing. This is only a smoke test; replace dev-mode Vault, static token auth, and ephemeral storage before handling any real secrets.
+Verify that `ExternalSecret/demo-secret` reports `Ready=True` after a Vault restart. A previously-created Kubernetes Secret can outlast a failed refresh. This is a lab smoke test using an in-memory server and a synthetic value.
 
 ## Five-step developer-platform model
 

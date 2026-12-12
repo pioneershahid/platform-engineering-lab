@@ -34,13 +34,13 @@ flowchart LR
 
 | Owner | Location | Responsibility |
 | --- | --- | --- |
-| Platform portal maintainers | `backstage/`, `docs/`, `mkdocs.yml` and `.github/workflows/` | Backstage 1.57.0, catalog entries, plugins, Scaffolder templates, shared delivery workflow, TechDocs and the application image. |
+| Platform portal maintainers | `platform-backstage` repository | Backstage 1.57.0, catalog entries, plugins, Scaffolder templates, TechDocs and the application image. |
 | Platform infrastructure maintainers | `terraform/`, `gitops/` and `platform-apis/` | Proxmox and K3s provisioning, Argo CD Applications, Crossplane functions, XRDs, compositions, requests, Vault/ESO, Kyverno and PostgreSQL. See the [operations runbook](k3s-operations.md). |
 | Application maintainers | Each application source repository | Dockerfile, source checks, port, CI caller and GHCR package visibility. The workflow consumes an existing source repo with a `main` branch. |
 | GitOps reviewers | Platform repo pull requests | Approve the resource path, ownership, digest, sync and prune impact before the merge. |
 | Source build and runtime | GitHub-hosted Actions, GHCR, K3s, Floci | Actions builds and proposes; Argo CD syncs Git; Crossplane runs against Floci at `http://192.168.1.33:4566`. |
 
-All platform directories live in `platform-engineering-lab`. The catalog descriptor at `backstage/catalog-info.yaml` points TechDocs to the root `mkdocs.yml` and `docs/`. See the [TechDocs guide](techdocs-publishing.md) for CI and publishing.
+GitOps and the platform APIs live in `platform-engineering-lab`. The catalog descriptor, `mkdocs.yml`, and published documentation source live in `platform-backstage`. See the [TechDocs guide](techdocs-publishing.md) for CI and publishing.
 
 ## Add a platform API
 

@@ -1,0 +1,23 @@
+apiVersion: s3.aws.crossplane.io/v1beta1
+kind: Bucket
+metadata:
+  name: second-bucket
+  labels:
+    owner: platform-team
+    managed-by: backstage
+spec:
+  deletionPolicy: Delete
+  forProvider:
+    acl: private
+    locationConstraint: us-east-1
+    publicAccessBlockConfiguration:
+      blockPublicAcls: true
+      blockPublicPolicy: true
+      ignorePublicAcls: true
+      restrictPublicBuckets: true
+
+    versioningConfiguration:
+      status: Enabled
+
+  providerConfigRef:
+    name: floci

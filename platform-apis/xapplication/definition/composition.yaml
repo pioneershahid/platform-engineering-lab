@@ -1,4 +1,5 @@
 # xapplication resource blueprint for Crossplane. Changes affect how existing and new requests reconcile.
+# Ismein define karte hain ki developer ki request aane ke baad Crossplane actual resources kaise create karega.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:

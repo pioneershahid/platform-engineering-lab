@@ -4,6 +4,22 @@
 
     For a new Crossplane API, start with the definition and composition in PlatformProject, for example `platform-apis/xapplication/definition/definition.yaml` and `composition.yaml`. The XRD opts in with `terasky.backstage.io/add-to-catalog: "true"`, names its GitOps `target-path`, and supplies its schema. Review its Argo CD definition and request Applications under `gitops/argocd/apps/`. Generated forms appear only after approved GitOps activation and Ingestor discovery. That gate ties the form to a schema the cluster actually serves. For ordinary workloads, opt the rendered Deployment into ingestion instead. [Ingestor overview and annotations](https://terasky-oss.github.io/backstage-plugins/plugins/kubernetes-ingestor/overview/)
 
+    Aapke setup mein Backstage ke andar naya form manually banana zaroori nahi hai, agar aap Crossplane aur TeraSky Ingestor use kar rahe ho.
+
+      Aapko bas sahi XRD, Composition, annotations aur GitOps configuration banani hai.
+
+      XRD batata hai kya chahiye.
+
+      Composition batati hai kaise banana hai.
+
+      Argo CD cluster mein deploy karta hai.
+
+      TeraSky Ingestor discover karta hai.
+
+      Backstage developer ko form provide karta hai.
+
+    Is approach ka benefit yeh hai ki Backstage mein wahi API ka form generate hota hai jo actually Kubernetes cluster mein available hai. **
+
 2. **Add a handwritten Software Template when a static form is needed.** Run this from PlatformBackstage in a Bash shell. This example creates a source repository with a Component descriptor. For an existing image deployment, use the GitOps pattern in step 4. Use an unused template ref and a GitHub organization and repo name for which the configured Backstage integration has the necessary permissions.
 
     ```bash

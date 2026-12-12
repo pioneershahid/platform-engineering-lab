@@ -1,11 +1,13 @@
 # xapplication request schema for Crossplane and Backstage Ingestor. Changes affect API validation and the generated form.
+# Ismein define karte hain ki developer se kya information leni hai. Jaise application name, namespace, replicas aur image.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: xapplications.platform.io
   annotations:
-    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/add-to-catalog: "true" # Yeh annotation Ingestor ko batati hai ki is API ko Backstage mein include karna hai.
     terasky.backstage.io/target-path: platform-apis/xapplication/claim
+    # Yeh batata hai ki developer ki generated request Git repository mein kis location par save hogi.
     terasky.backstage.io/create-kustomization-file: "true"
     terasky.backstage.io/template-description: Deploy an existing container image in the platform-apps namespace on K3s.
 spec:

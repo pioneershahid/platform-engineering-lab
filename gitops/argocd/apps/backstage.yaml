@@ -18,8 +18,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-backstage-app
-            tag: sha-73d7374bdf0c7d12106cd087005420e00927d35f
-            digest: sha256:f23d48d60fb0e38cc234e4aab558eceefa96fdf3f8c70fced96f5e7e7c777e51
+            tag: sha-ffa42ce3aae3844c277971cbfab6627ad69f2ee9
+            digest: sha256:b7e0990c933672d86d21b2f657e0154737dd3be4f9fb406c206fef8479d2100a
           args:
             - --config
             - /app/app-config.yaml

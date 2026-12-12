@@ -6,6 +6,9 @@ metadata:
   labels:
     rbac.kyverno.io/aggregate-to-reports-controller: "true"
 rules:
+  - apiGroups: [platform.io]
+    resources: [xdatabases, xbuckets, xqueues]
+    verbs: [get, list, watch]
   - apiGroups: [s3.aws.crossplane.io]
     resources: [buckets]
     verbs: [get, list, watch]

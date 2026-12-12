@@ -4,10 +4,10 @@ metadata:
   name: demo-bucket
   annotations:
     argocd.argoproj.io/sync-options: Prune=confirm
-    terasky.backstage.io/source-info: '{"pushToGit":true,"gitBranch":"main","gitRepo":"github.com?owner=pioneershahid&repo=platform-backstage","gitLayout":"custom","basePath":""}'
+    terasky.backstage.io/source-info: '{"pushToGit":true,"gitBranch":"main","gitRepo":"github.com?owner=pioneershahid&repo=platform-engineering-lab","gitLayout":"custom","basePath":""}'
     terasky.backstage.io/add-to-catalog: 'true'
     terasky.backstage.io/owner: group:default/platform-team
-    terasky.backstage.io/source-file-url: https://github.com/pioneershahid/platform-backstage/blob/main/platform-apis/xbucket/claim/demo-bucket.yaml
+    terasky.backstage.io/source-file-url: https://github.com/pioneershahid/platform-engineering-lab/blob/main/platform-apis/xbucket/claim/demo-bucket.yaml
 spec:
   name: demo-bucket
   provider: aws

@@ -1,0 +1,62 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xec2s.platform.io
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/target-path: platform-apis/xec2/claim
+    terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Request an EC2 instance in the Floci lab.
+spec:
+  scope: Cluster
+  group: platform.io
+  names:
+    kind: XEC2
+    plural: xec2s
+  defaultCompositionRef:
+    name: xec2-floci
+  enforcedCompositionRef:
+    name: xec2-floci
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [name, imageId, subnetId]
+              x-kubernetes-validations:
+                - rule: self.name == oldSelf.name
+                  message: name is immutable.
+                - rule: self.imageId == oldSelf.imageId
+                  message: imageId is immutable.
+                - rule: self.instanceType == oldSelf.instanceType
+                  message: instanceType is immutable.
+                - rule: self.subnetId == oldSelf.subnetId
+                  message: subnetId is immutable.
+              properties:
+                name:
+                  type: string
+                  description: "Name tag for the instance."
+                  minLength: 1
+                  maxLength: 63
+                  pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$"
+                imageId:
+                  type: string
+                  description: "AMI ID available in Floci."
+                  minLength: 1
+                  pattern: "^ami-[0-9a-f]+$"
+                instanceType:
+                  type: string
+                  description: "Instance type supported by the lab."
+                  minLength: 1
+                  default: "t3.micro"
+                subnetId:
+                  type: string
+                  description: "ID of an existing Floci subnet."
+                  minLength: 1
+                  pattern: "^subnet-[0-9a-f]+$"

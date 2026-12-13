@@ -27,4 +27,27 @@ XBucket is the chosen default for new buckets. The updated XBucket and the other
 | XDatabase | [Request an on-demand DynamoDB table](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xdatabase.md) | Verify the generated key schema and emulator table metadata. |
 | XApplication | [Deploy an existing image through Crossplane](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xapplication.md) | Verify all three workload resources and the separate deployment catalog entry. |
 
+## Request compute resources on Floci
+
+After the compute definitions sync in Argo CD and Backstage discovers them, open **Create** and choose the request type below. Select your owner group and use a unique lab resource name. All requests use Floci in `us-east-1`.
+
+| Form | Provisions | What to provide |
+| --- | --- | --- |
+| XEC2 | One EC2 instance | A lab AMI ID and existing subnet ID. The default instance type is `t3.micro`. |
+| XECS | An ECS cluster | A cluster name. Task definitions and services are separate. |
+| XEKS | An EKS control plane | An existing Floci EKS role ARN and at least two existing subnet IDs in different availability zones. Node groups are separate. |
+| XLambda | A ZIP-based Lambda function | An existing Floci Lambda execution role ARN, runtime, handler, and the bucket and object key of an uploaded ZIP in Floci S3. |
+
+Use **Runtime** for composition selection, or choose the matching `xec2-floci`, `xecs-floci`, `xeks-floci`, or `xlambda-floci` composition directly. Review the generated pull request for the manifest and its Kustomize entry under `platform-apis/<api>/claim`. After merge, check the matching `platform-api-<api>-claim` application in Argo CD, then check the request and its managed resource on the lab host.
+
+```bash
+sudo kubectl get xec2s,xecss,xekss,xlambdas
+sudo kubectl get instances.ec2.aws.crossplane.io,clusters.ecs.aws.crossplane.io,clusters.eks.aws.crossplane.io,functions.lambda.aws.crossplane.io
+```
+
+Check for `Synced=True` and `Ready=True` on your request. For emulator read-back, use the lab AWS CLI profile with `--region us-east-1 --endpoint-url http://192.168.1.33:4566` and the matching `describe-instances`, `describe-clusters`, `describe-cluster`, or `get-function-configuration` command. The pinned provider cannot detect ZIP-only changes in S3. To deploy a revised ZIP through this form, upload it under a new object key and request a function with a new name.
+
+The compute compositions use the same `Orphan` deletion policy as XQueue. Removing a request from Git leaves the corresponding Floci resource in place.
+
+
 For changes after creation, use [Edit an existing request](edit-a-request.md). The [manual raw Bucket procedure](creating-a-bucket-manually.md) documents the retained reference.

@@ -39,7 +39,7 @@ spec:
       - apiGroups: [platform.io]
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
-        resources: [xdatabases, xbuckets, xqueues]
+        resources: [xdatabases, xbuckets, xqueues, xec2s, xecss, xekss, xlambdas]
   validations:
     - expression: >-
         object.metadata.?labels[?'idp.io/owner'].orValue('') != '' ||
@@ -63,13 +63,22 @@ spec:
       - apiGroups: [platform.io]
         apiVersions: [v1alpha1]
         operations: [CREATE, UPDATE]
-        resources: [xdatabases, xbuckets, xqueues]
+        resources: [xdatabases, xbuckets, xqueues, xec2s, xecss, xekss, xlambdas]
   validations:
     - expression: >-
-        object.spec.?crossplane.?compositionRef.?name.orValue('') ==
-          {'XDatabase': 'xdatabase-floci', 'XBucket': 'xbucket-floci', 'XQueue': 'xqueue-floci'}[object.kind] &&
-        (!has(object.spec.crossplane.compositionRevisionRef) ||
-          object.spec.crossplane.compositionRevisionRef.name.startsWith(object.spec.crossplane.compositionRef.name + '-'))
+        (
+          object.spec.?crossplane.?compositionRef.?name.orValue('') ==
+            {'XDatabase': 'xdatabase-floci', 'XBucket': 'xbucket-floci', 'XQueue': 'xqueue-floci',
+             'XEC2': 'xec2-floci', 'XECS': 'xecs-floci', 'XEKS': 'xeks-floci', 'XLambda': 'xlambda-floci'}[object.kind] &&
+          (!has(object.spec.crossplane.compositionRevisionRef) ||
+            object.spec.crossplane.compositionRevisionRef.name.startsWith(object.spec.crossplane.compositionRef.name + '-'))
+        ) || (
+          object.kind in ['XEC2', 'XECS', 'XEKS', 'XLambda'] &&
+          !object.spec.?crossplane.?compositionRef.hasValue() &&
+          !object.spec.?crossplane.?compositionRevisionRef.hasValue() &&
+          !object.spec.?crossplane.?compositionSelector.hasValue() &&
+          !object.spec.?crossplane.?compositionRevisionSelector.hasValue()
+        )
       message: IDP resource requests must use the matching Floci composition and revision.
 ---
 apiVersion: policies.kyverno.io/v1

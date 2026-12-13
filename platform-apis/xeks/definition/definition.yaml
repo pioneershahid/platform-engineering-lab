@@ -1,0 +1,61 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xekss.platform.io
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/target-path: platform-apis/xeks/claim
+    terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Request an EKS control plane in the Floci lab.
+spec:
+  scope: Cluster
+  group: platform.io
+  names:
+    kind: XEKS
+    plural: xekss
+  defaultCompositionRef:
+    name: xeks-floci
+  enforcedCompositionRef:
+    name: xeks-floci
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [name, roleArn, subnetIds]
+              x-kubernetes-validations:
+                - rule: self.name == oldSelf.name
+                  message: name is immutable.
+                - rule: self.roleArn == oldSelf.roleArn
+                  message: roleArn is immutable.
+                - rule: self.subnetIds == oldSelf.subnetIds
+                  message: subnetIds is immutable.
+              properties:
+                name:
+                  type: string
+                  description: "Name of the resource in Floci."
+                  minLength: 1
+                  maxLength: 63
+                  pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$"
+                roleArn:
+                  type: string
+                  description: "ARN of the existing Floci IAM role."
+                  minLength: 1
+                  maxLength: 2048
+                  pattern: "^arn:aws:iam::[0-9]{12}:role/.+$"
+                subnetIds:
+                  type: array
+                  description: "Two or more existing Floci subnet IDs in different availability zones."
+                  minItems: 2
+                  maxItems: 16
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    maxLength: 64
+                    pattern: '^subnet-[0-9a-f]+$'

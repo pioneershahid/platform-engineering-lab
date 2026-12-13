@@ -1,0 +1,41 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xecss.platform.io
+  annotations:
+    terasky.backstage.io/add-to-catalog: "true"
+    terasky.backstage.io/target-path: platform-apis/xecs/claim
+    terasky.backstage.io/create-kustomization-file: "true"
+    terasky.backstage.io/template-description: Request an ECS cluster in the Floci lab.
+spec:
+  scope: Cluster
+  group: platform.io
+  names:
+    kind: XECS
+    plural: xecss
+  defaultCompositionRef:
+    name: xecs-floci
+  enforcedCompositionRef:
+    name: xecs-floci
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [name]
+              x-kubernetes-validations:
+                - rule: self.name == oldSelf.name
+                  message: name is immutable.
+              properties:
+                name:
+                  type: string
+                  description: "Name of the resource in Floci."
+                  minLength: 1
+                  maxLength: 63
+                  pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$"

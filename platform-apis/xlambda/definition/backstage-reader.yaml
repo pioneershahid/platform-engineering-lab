@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: backstage-xlambda-read
+rules:
+  - apiGroups: [platform.io]
+    resources: [xlambdas]
+    verbs: [get, list, watch]
+  - apiGroups: [lambda.aws.crossplane.io]
+    resources: [functions]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: backstage-xlambda-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: backstage-xlambda-read
+subjects:
+  - kind: ServiceAccount
+    name: backstage
+    namespace: backstage

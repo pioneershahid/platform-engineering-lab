@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: backstage-xec2-read
+rules:
+  - apiGroups: [platform.io]
+    resources: [xec2s]
+    verbs: [get, list, watch]
+  - apiGroups: [ec2.aws.crossplane.io]
+    resources: [instances]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: backstage-xec2-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: backstage-xec2-read
+subjects:
+  - kind: ServiceAccount
+    name: backstage
+    namespace: backstage

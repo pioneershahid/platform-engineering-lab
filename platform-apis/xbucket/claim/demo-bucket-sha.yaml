@@ -10,7 +10,7 @@ metadata:
     terasky.backstage.io/source-file-url: https://github.com/pioneershahid/platform-engineering-lab/blob/main/platform-apis/xbucket/claim/demo-bucket.yaml
 spec:
   name: demo-bucket-sha
-  provider: floci
+  provider: aws
   region: us-east-1
   versioning: true
   crossplane:

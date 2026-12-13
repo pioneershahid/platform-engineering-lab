@@ -28,13 +28,13 @@ spec:
 
 | If merged | Expected effect |
 | --- | --- |
-| Root syncs `gitops/argocd/apps/aws-buckets.yaml` | `platform-root` adds the existing Application to its inventory and reconciles its declared spec and tracking metadata. Check for tracking or shared-resource warnings before relying on adoption. |
+| Root syncs `gitops/argocd/apps/platform-apis/aws-buckets.yaml` | `platform-root` adds the existing Application to its inventory and reconciles its declared spec and tracking metadata. Check for tracking or shared-resource warnings before relying on adoption. |
 | No root-managed Application manifest is removed | No root prune is expected from this branch. The currently tracked child Applications remain declared. |
 | `aws-buckets` continues to read the same `buckets/` tree | No child prune is expected. `first-bucket` and `second-bucket` remain in Git with the same specs. Draft APIs are outside all active paths. |
 | Later removal of the Application file | The root can prune the Application. With no resources finalizer, deleting the Application normally leaves its managed resources. An explicit cascade or later finalizer changes this behavior. |
 | Later removal of a raw bucket file while the child remains active | The child can prune the Bucket. Those existing raw managed resources use `deletionPolicy: Delete`, which can delete the underlying Floci bucket. |
 
-Tracking behavior and exact metadata after a merge are unverified. The review did not sync or delete anything. [Application manifest](https://github.com/pioneershahid/platform-engineering-lab/blob/main/gitops/argocd/apps/aws-buckets.yaml) · [Argo CD app deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/)
+Tracking behavior and exact metadata after a merge are unverified. The review did not sync or delete anything. [Application manifest](https://github.com/pioneershahid/platform-engineering-lab/blob/main/gitops/argocd/apps/platform-apis/aws-buckets.yaml) · [Argo CD app deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/)
 
 ## Read-only Backstage status card
 

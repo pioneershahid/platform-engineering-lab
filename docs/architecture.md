@@ -46,7 +46,7 @@ GitOps and the platform APIs live in `platform-engineering-lab`. The catalog des
 
 1. Confirm the provider supports the operations you plan to expose. For a Floci-backed API, use disposable probes and delete them after checking.
 2. Add the XRD, Composition, Kustomization and any narrowly scoped viewer RBAC under `platform-apis/<api>/definition`. Start with a small schema, defaults and enums. Review identity, update behavior and deletion policy.
-3. Keep requests in `platform-apis/<api>/claim`. Add separate Argo CD Applications for the definition and the request path under `gitops/argocd/apps`. Review the existing parent source and prune settings before merging.
+3. Keep requests in `platform-apis/<api>/claim`. Add separate Argo CD Applications for the definition and the request path under `gitops/argocd/apps/platform-apis`. Review the existing parent source and prune settings before merging.
 4. Opt in with `terasky.backstage.io/add-to-catalog: "true"` and set `terasky.backstage.io/target-path` to the request path. Use the [platform engineer guide](platform-engineer-guide.md) to verify CRD establishment, composition output and the generated form.
 5. Review and merge a disposable `backstage/` request PR. Check the owning Argo CD Application, Crossplane readiness and the corresponding catalog entity. To retire the test, remove its exact manifest and Kustomization reference in Git, check prune eligibility, then confirm the external resource is gone.
 

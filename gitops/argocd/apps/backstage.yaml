@@ -18,8 +18,8 @@ spec:
           image:
             registry: ghcr.io
             repository: pioneershahid/platform-backstage-app
-            tag: sha-62b0e63f649f79fcbd21d03410049be9a8c26070
-            digest: sha256:3e74c18768ac13b87fa3ba12f0168426cd78f78e07ac947a1bbaf24119d238ed
+            tag: sha-776a788259a92251e4ca830f3957790682943921
+            digest: sha256:fa5a771be781c2ae9e633887234e482c7059343b34a2fe6a0060e2c5a019cc4a
           args:
             - --config
             - /app/app-config.yaml
@@ -60,6 +60,15 @@ spec:
                 secretKeyRef:
                   name: backstage-proxmox
                   key: PROXMOX_TOKEN_SECRET
+          extraVolumes:
+            - name: proxmox-state
+              persistentVolumeClaim:
+                claimName: backstage-proxmox-state
+          extraVolumeMounts:
+            - name: proxmox-state
+              mountPath: /var/lib/backstage/proxmox
+          podSecurityContext:
+            fsGroup: 1000
           podLabels:
             backstage.io/kubernetes-id: backstage
           startupProbe:
@@ -96,6 +105,17 @@ spec:
           strategy:
             type: Recreate
         extraDeploy:
+          - apiVersion: v1
+            kind: PersistentVolumeClaim
+            metadata:
+              name: backstage-proxmox-state
+              namespace: backstage
+            spec:
+              accessModes: [ReadWriteOnce]
+              storageClassName: local-path
+              resources:
+                requests:
+                  storage: 1Gi
           - apiVersion: rbac.authorization.k8s.io/v1
             kind: ClusterRole
             metadata:

@@ -22,9 +22,9 @@ XBucket is the chosen default for new buckets. The updated XBucket and the other
 
 | API | Walkthrough | First release check |
 | --- | --- | --- |
-| XBucket | [Request a private bucket](request-xbucket.md) | Confirm the opted-in form is visible before releasing the app configuration that removes the raw form. |
-| XQueue | [Request a standard queue](request-xqueue.md) | Confirm the Ingestor form, PR, Crossplane reconciliation, and emulator read-back. |
-| XDatabase | [Request an on-demand DynamoDB table](request-xdatabase.md) | Verify the generated key schema and emulator table metadata. |
-| XApplication | [Deploy an existing image through Crossplane](request-xapplication.md) | Verify all three workload resources and the separate deployment catalog entry. |
+| XBucket | [Request a private bucket](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xbucket.md) | Confirm the opted-in form is visible before releasing the app configuration that removes the raw form. |
+| XQueue | [Request a standard queue](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xqueue.md) | Confirm the Ingestor form, PR, Crossplane reconciliation, and emulator read-back. |
+| XDatabase | [Request an on-demand DynamoDB table](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xdatabase.md) | Verify the generated key schema and emulator table metadata. |
+| XApplication | [Deploy an existing image through Crossplane](https://github.com/pioneershahid/platform-backstage/blob/main/docs/request-xapplication.md) | Verify all three workload resources and the separate deployment catalog entry. |
 
 For changes after creation, use [Edit an existing request](edit-a-request.md). The [manual raw Bucket procedure](creating-a-bucket-manually.md) documents the retained reference.

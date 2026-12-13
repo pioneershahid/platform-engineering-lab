@@ -35,7 +35,16 @@ spec:
                 secretKeyRef:
                   name: backstage-github
                   key: token
-
+            - name: AUTH_GITHUB_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-github-oauth
+                  key: AUTH_GITHUB_CLIENT_ID
+            - name: AUTH_GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-github-oauth
+                  key: AUTH_GITHUB_CLIENT_SECRET
             - name: PROXMOX_URL
               valueFrom:
                 secretKeyRef:

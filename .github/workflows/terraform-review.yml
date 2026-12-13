@@ -1,0 +1,35 @@
+﻿name: Terraform review
+on:
+  pull_request:
+    paths:
+      - terraform/**
+      - .github/workflows/terraform-review.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+      - name: Validate the isolated Floci state probe
+        working-directory: terraform/floci-state-probe
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -input=false
+          terraform validate
+      - name: Scan platform Terraform with Checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+          skip_path: terraform/floci-state-probe
+          soft_fail: false
+          download_external_modules: false

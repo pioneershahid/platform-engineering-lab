@@ -1,0 +1,6 @@
+# Copy to a temporary file and substitute a disposable bucket and unique key.
+bucket = "replace-with-disposable-floci-bucket"
+key    = "cloudforge-state-probe/replace-with-run-id/terraform.tfstate"
+endpoints = {
+  s3 = "http://192.168.1.33:4566"
+}

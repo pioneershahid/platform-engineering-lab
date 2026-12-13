@@ -1,5 +1,7 @@
 # Proxmox Internal Developer Platform
 
+[CloudForge lab deployment and verification](docs/cloudforge.md)
+
 Terraform provisions a small K3s management cluster on Proxmox. Cloud-init bootstraps Argo CD, which reconciles the platform components and workloads from this public GitHub repository. The goal is to build a self-service platform, not to operate a highly available Kubernetes control plane.
 
 Repository: [pioneershahid/platform-engineering-lab](https://github.com/pioneershahid/platform-engineering-lab)

@@ -1,0 +1,52 @@
+﻿apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cloudforge-services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: https://github.com/pioneershahid/platform-engineering-lab.git
+        revision: main
+        files:
+          - path: gitops/idp/cloudforge/*.yaml
+  template:
+    metadata:
+      name: cloudforge-{{ .repository }}
+    spec:
+      project: idp-services
+      source:
+        repoURL: https://github.com/pioneershahid/{{ .repository }}.git
+        targetRevision: '{{ .revision }}'
+        path: deploy/chart
+      destination:
+        name: in-cluster
+        namespace: idp-svc-{{ .repository }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions: [CreateNamespace=true]
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: restricted
+  templatePatch: |
+    spec:
+      source:
+        helm:
+          parameters:
+          {{- if .image }}
+            {{- if or (not (regexMatch "^ghcr[.]io/pioneershahid/[a-z0-9-]+@sha256:[a-f0-9]{64}$" .image)) (not (hasPrefix (printf "ghcr.io/pioneershahid/%s@" .repository) .image)) (not (regexMatch "^[a-f0-9]{40}$" .revision)) }}
+            {{- fail "CloudForge deployment requires a matching GHCR digest and source commit" }}
+            {{- end }}
+            - name: image.reference
+              value: {{ .image | quote }}
+              forceString: true
+          {{- else }}
+            - name: replicaCount
+              value: "0"
+            - name: ingress.enabled
+              value: "false"
+          {{- end }}

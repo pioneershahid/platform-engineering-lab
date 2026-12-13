@@ -14,8 +14,26 @@ spec:
       releaseName: kube-prometheus-stack
       values: |
         alertmanager:
-          enabled: false
+          enabled: true
+          alertmanagerSpec:
+            resources:
+              requests: {cpu: 25m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
         grafana:
+          sidecar:
+            dashboards:
+              searchNamespace: ALL
+          additionalDataSources:
+            - name: CloudForge Logs
+              uid: cloudforge-loki
+              type: loki
+              access: proxy
+              url: http://cloudforge-loki.monitoring.svc:3100
+            - name: CloudForge Traces
+              uid: cloudforge-tempo
+              type: tempo
+              access: proxy
+              url: http://cloudforge-tempo.monitoring.svc:3200
           persistence:
             enabled: false
           resources:

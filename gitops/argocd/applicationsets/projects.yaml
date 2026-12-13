@@ -32,6 +32,10 @@ spec:
       kind: Ingress
     - group: monitoring.coreos.com
       kind: PrometheusRule
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+    - group: external-secrets.io
+      kind: ExternalSecret
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

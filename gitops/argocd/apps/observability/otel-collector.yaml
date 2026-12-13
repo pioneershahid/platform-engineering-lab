@@ -40,6 +40,12 @@ spec:
               limit_mib: 192
             batch: {}
           exporters:
+            otlp/tempo:
+              endpoint: cloudforge-tempo.monitoring.svc:4317
+              tls:
+                insecure: true
+            otlphttp/loki:
+              endpoint: http://cloudforge-loki.monitoring.svc:3100/otlp
             debug:
               verbosity: basic
           service:
@@ -47,7 +53,7 @@ spec:
               traces:
                 receivers: [otlp]
                 processors: [memory_limiter, batch]
-                exporters: [debug]
+                exporters: [debug, otlp/tempo]
               metrics:
                 receivers: [otlp]
                 processors: [memory_limiter, batch]
@@ -55,7 +61,7 @@ spec:
               logs:
                 receivers: [otlp]
                 processors: [memory_limiter, batch]
-                exporters: [debug]
+                exporters: [debug, otlphttp/loki]
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
